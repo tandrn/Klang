@@ -15,6 +15,7 @@ final class PrototypeModel {
     private(set) var catalog = AlbumIndex()
 
     private func indexAlbums() {
+        lookup = Dictionary(uniqueKeysWithValues: allTracks.map { ($0.id, $0) })
         catalog = AlbumIndex(allTracks, root: library.root)
         if case .album(let id, _) = filter, !catalog.albums.contains(where: { $0.id == id }) {
             filter = .all
@@ -26,6 +27,8 @@ final class PrototypeModel {
     }
     var filter = CollectionFilter.all
     var queue = PlayQueue()
+    var movingSong: String?
+    private(set) var lookup = [String: Track]()
     var playerVisible = false
     var panel: LibraryPanel?
     var history: [(LibraryPanel, Int)] = []
@@ -78,7 +81,8 @@ final class PrototypeModel {
         tracks = filter.songs(in: allTracks, settings: settings)
         state = WheelState(count: tracks.count)
         state.scroll(by: tracks.firstIndex { $0.id == id } ?? previous)
-        queue.sync(queue.source.songs(in: allTracks, settings: settings), shuffle: settings.shuffle)
+        queue.sync(queue.source.songs(in: allTracks, settings: settings), library: allTracks, current: playback.current?.id, shuffle: settings.shuffle)
+        clampQueueSelection()
     }
 
     func browse(_ next: CollectionFilter) {
@@ -185,7 +189,15 @@ final class PrototypeModel {
         guard let id = queue.target(current: playback.current?.id ?? selected?.id, step: step,
                                     automatic: automatic, settings: settings),
               let track = allTracks.first(where: { $0.id == id }) else { return }
+        startQueued(track)
+    }
+
+    func startQueued(_ track: Track) {
+        let id = track.id
+        movingSong = nil
         playback.start(track, root: library.root)
+        if panel == .queue { cursor = 0 }
+        clampQueueSelection()
         if let index = tracks.firstIndex(where: { $0.id == id }) { state.scroll(by: index - state.selection) }
     }
 
@@ -269,11 +281,22 @@ final class PrototypeModel {
             let limit = panelCount
             let next = max(0, min(limit - 1, cursor + delta))
             guard cursor != next else { return }
+            if panel == .queue, movingSong != nil { moveQueued(from: cursor, to: next) }
             cursor = next
             haptics.selectionChanged()
             hapticCount += 1
             return
-        case .menu, .options: back()
+        case .options where panel == .queue:
+            let ids = upcoming
+            if ids.indices.contains(cursor) { movingSong = movingSong == nil ? ids[cursor] : nil }
+        case .menu, .options:
+            if movingSong != nil { movingSong = nil } else { back() }
+        case .select where panel == .queue:
+            let ids = upcoming
+            if movingSong != nil { movingSong = nil }
+            else if ids.indices.contains(cursor), let track = lookup[ids[cursor]] { startQueued(track) }
+        case .next where panel == .queue:
+            if allTracks.count > 1 { present(.nextSong) }
         case .select:
             if editor != nil { draft.append(symbols[cursor]) }
             else if let albums = visibleAlbums, albums.indices.contains(cursor) {
@@ -284,6 +307,7 @@ final class PrototypeModel {
             else { playback.playing ? playback.pause() : playback.play() }
         case .previous:
             if editor != nil { if !draft.isEmpty { draft.removeLast() } }
+            else if movingSong != nil { movingSong = nil }
             else { back() }
         case .next:
             if editor != nil { alphabet = (alphabet + 1) % 3; cursor = 0 }

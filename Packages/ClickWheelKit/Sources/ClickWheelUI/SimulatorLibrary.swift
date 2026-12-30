@@ -28,8 +28,9 @@ enum SimulatorLibrary {
             }
             guard let track = try await library.add(url) else { continue }
             let folder = root.appending(path: track.id)
-            let fixture = Track(id: track.id, filename: track.filename, title: demo.title, artist: demo.artist,
-                                album: ["Волны", "Атлас", "Сады", "Город", "Июль", "Снег"][id - 1],
+            let long = id == 1 && ProcessInfo.processInfo.arguments.contains("-LongLabels")
+            let fixture = Track(id: track.id, filename: track.filename, title: long ? "До самого последнего маяка" : demo.title, artist: demo.artist,
+                                album: long ? "Между берегами и островами" : ["Волны", "Атлас", "Сады", "Город", "Июль", "Снег"][id - 1],
                                 duration: track.duration, added: track.added, metadataVersion: 2)
             try JSONEncoder().encode(fixture).write(to: folder.appending(path: "track.json"))
             for small in [true, false] {

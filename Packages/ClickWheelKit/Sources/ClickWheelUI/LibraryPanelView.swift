@@ -10,7 +10,7 @@ struct LibraryPanelView: View {
             HStack {
                 Button { model.apply(.menu) } label: { Image(systemName: "chevron.left").frame(width: 30, height: 30) }
                     .accessibilityLabel("Назад")
-                Text(model.panelTitle).font(.headline).lineLimit(1)
+                MarqueeText(model.panelTitle).font(.headline).lineLimit(1)
                     .frame(maxWidth: .infinity)
                 Button { model.present(nil) } label: { Image(systemName: "xmark").frame(width: 30, height: 30) }
                     .accessibilityLabel("Закрыть")
@@ -20,7 +20,9 @@ struct LibraryPanelView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()
-            if let albums = model.visibleAlbums {
+            if model.panel == .queue {
+                QueueView(model: model)
+            } else if let albums = model.visibleAlbums {
                 CoverCarousel(model: model, albums: albums)
                     .padding(.top, 12)
             } else if let editor = model.editor {
@@ -41,7 +43,7 @@ struct LibraryPanelView: View {
                                 } label: {
                                     HStack(spacing: 12) {
                                         Image(systemName: item.icon).frame(width: 24)
-                                        Text(item.text).lineLimit(2).multilineTextAlignment(.leading)
+                                        MarqueeText(item.text, active: selected)
                                         Spacer(minLength: 0)
                                         if selected { Image(systemName: "chevron.right").font(.caption.bold()) }
                                     }

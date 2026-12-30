@@ -21,11 +21,11 @@ struct ItemDetailView: View {
                         .shadow(color: .black.opacity(0.20), radius: 8, y: 5)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(track.title).font(.title3.bold()).lineLimit(2)
+                    MarqueeText(track.title).font(.title3.bold())
                         .accessibilityIdentifier("trackTitle")
-                    Text(track.artist).font(.body).lineLimit(1)
+                    MarqueeText(track.artist).font(.body).lineLimit(1)
                     if !track.album.isEmpty && !size.isAccessibilitySize {
-                        Text(track.album).font(.subheadline).foregroundStyle(.primary.opacity(0.72)).lineLimit(1)
+                        MarqueeText(track.album).font(.subheadline).foregroundStyle(.primary.opacity(0.72)).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

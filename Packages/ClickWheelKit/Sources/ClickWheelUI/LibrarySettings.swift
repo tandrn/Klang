@@ -17,6 +17,7 @@ struct LibrarySettings: Codable {
 
     var favorites: Set<String> = []
     var lists: [Playlist] = []
+    var showBezel: Bool?
     var shuffle = false
     var loop = Loop.off
 
@@ -63,8 +64,52 @@ enum CollectionFilter: Equatable {
 struct PlayQueue {
     var source = CollectionFilter.all
     var order: [String] = []
+    private var inserted = Set<String>()
+    private var edited = false
+
+    func upcoming(after current: String?, settings: LibrarySettings) -> [String] {
+        guard let current, let index = order.firstIndex(of: current) else { return order }
+        var result = Array(order.dropFirst(index + 1))
+        if settings.loop == .all && !settings.shuffle { result += order.prefix(index) }
+        return result
+    }
+
+    mutating func playNext(_ id: String, after current: String) {
+        guard current != id else { return }
+        order.removeAll { $0 == id }
+        if !order.contains(current) { order.insert(current, at: 0) }
+        let index = order.firstIndex(of: current) ?? 0
+        order.insert(id, at: index + 1)
+        inserted.insert(id)
+        edited = true
+    }
+
+    mutating func move(from: Int, to: Int, current: String, settings: LibrarySettings) {
+        var ids = upcoming(after: current, settings: settings)
+        guard ids.indices.contains(from), ids.indices.contains(to), from != to else { return }
+        let item = ids.remove(at: from)
+        ids.insert(item, at: to)
+        if settings.loop == .all && !settings.shuffle {
+            order = [current] + ids
+        } else {
+            order.replaceSubrange((order.count - ids.count)..<order.count, with: ids)
+        }
+        edited = true
+    }
+
+    mutating func changeShuffle(_ tracks: [Track], current: String?, shuffle: Bool) {
+        let pending = order.dropFirst((order.firstIndex { $0 == current } ?? -1) + 1).filter { inserted.contains($0) }
+        let active = current.flatMap { order.contains($0) ? $0 : nil }
+        rebuild(tracks, current: current, shuffle: shuffle)
+        if let active {
+            if !order.contains(active) { order.insert(active, at: 0) }
+            for id in pending.reversed() { playNext(id, after: active) }
+        }
+    }
 
     mutating func rebuild(_ tracks: [Track], current: String?, shuffle: Bool) {
+        inserted.removeAll()
+        edited = false
         order = tracks.map(\.id)
         if shuffle {
             order.shuffle()
@@ -72,12 +117,17 @@ struct PlayQueue {
         }
     }
 
-    mutating func sync(_ tracks: [Track], shuffle: Bool) {
+    mutating func sync(_ tracks: [Track], library: [Track], current: String?, shuffle: Bool) {
         let ids = tracks.map(\.id)
-        guard shuffle else { order = ids; return }
-        let existing = Set(order), valid = Set(ids)
+        let available = Set(library.map(\.id))
+        inserted.formIntersection(available)
+        var valid = Set(ids).union(inserted)
+        if let current, available.contains(current) { valid.insert(current) }
+        if !edited && !shuffle && valid.count == ids.count { order = ids; return }
         order.removeAll { !valid.contains($0) }
-        order += ids.filter { !existing.contains($0) }.shuffled()
+        let existing = Set(order)
+        let additions = ids.filter { !existing.contains($0) }
+        order += shuffle ? additions.shuffled() : additions
     }
 
     mutating func target(current: String?, step: Int, automatic: Bool, settings: LibrarySettings) -> String? {

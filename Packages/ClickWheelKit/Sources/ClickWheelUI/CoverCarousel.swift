@@ -41,8 +41,8 @@ struct CoverCarousel: View {
                     .animation(reduced ? nil : .snappy(duration: 0.24), value: selected)
                 }
                 VStack(spacing: 3) {
-                    Text(albums == nil ? item.title : item.albumTitle).font(.headline)
-                    Text(albums == nil ? item.artist : item.credit)
+                    MarqueeText(albums == nil ? item.title : item.albumTitle).font(.headline)
+                    MarqueeText(albums == nil ? item.artist : item.credit)
                         .font(.subheadline).foregroundStyle(.primary.opacity(0.7))
                 }
                 .lineLimit(1)

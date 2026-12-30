@@ -135,9 +135,10 @@ public struct PrototypeScreen: View {
             }
         }
         .clipShape(.rect(cornerRadius: 28))
-        .padding(scheme == .dark ? 6 : 3)
+        .padding(model.settings.showBezel == true ? (scheme == .dark ? 6 : 3) : 0)
         .background {
-            if scheme == .dark {
+            if model.settings.showBezel != true { EmptyView() }
+            else if scheme == .dark {
                 RoundedRectangle(cornerRadius: 34).fill(.black)
             } else {
                 RoundedRectangle(cornerRadius: 31)
@@ -148,7 +149,7 @@ public struct PrototypeScreen: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 34)
-                .strokeBorder(.white.opacity(scheme == .dark ? 0.13 : 0), lineWidth: 0.5)
+                .strokeBorder(.white.opacity(scheme == .dark && model.settings.showBezel == true ? 0.13 : 0), lineWidth: 0.5)
         }
     }
 
@@ -188,6 +189,7 @@ public struct PrototypeScreen: View {
                 }
                 .accessibilityLabel("Поиск")
             }
+            if model.inPlayer { Color.clear.frame(width: 44, height: 1).accessibilityHidden(true) }
             Spacer(minLength: 0)
             Button {
                 #if DEBUG
@@ -196,7 +198,7 @@ public struct PrototypeScreen: View {
                 if model.inPlayer { model.apply(.options) } else { model.present(.home) }
             } label: {
                 HStack(spacing: 4) {
-                    Text(model.panelTitle)
+                    MarqueeText(model.panelTitle)
                     Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
                 }
             }
@@ -220,6 +222,11 @@ public struct PrototypeScreen: View {
                 .accessibilityIdentifier("nowPlaying")
             }
             if model.inPlayer {
+                Button { model.present(.queue) } label: {
+                    Image(systemName: "list.bullet").frame(width: 30, height: 30)
+                }
+                .accessibilityLabel("Далее")
+                .accessibilityIdentifier("queue")
                 RoutePicker().frame(width: 44, height: 44).glassEffect(.regular, in: .circle)
             } else if model.importing { ProgressView().frame(width: 44, height: 44) }
             else {

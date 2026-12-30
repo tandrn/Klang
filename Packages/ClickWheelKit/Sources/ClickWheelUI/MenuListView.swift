@@ -17,6 +17,9 @@ struct MenuListView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
+                            if let current = model.playback.current, current.id != track.id {
+                                Button("Играть следующей", systemImage: "text.insert") { model.perform(.playNext(track.id)) }
+                            }
                             Button("Действия с песней", systemImage: "ellipsis.circle") { model.present(.track(track.id)) }
                             Button(model.settings.favorites.contains(track.id) ? "Убрать из избранного" : "В избранное", systemImage: "heart") {
                                 model.perform(.favorite(track.id))

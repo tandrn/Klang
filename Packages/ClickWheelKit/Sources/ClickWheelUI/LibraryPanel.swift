@@ -2,6 +2,7 @@
 import Foundation
 
 enum LibraryPanel: Hashable {
+    case queue, nextSong
     case artists, albums(String?)
     case home, playlists, track(String), assign(String), manage(UUID), pick(UUID)
     case deleteTrack(String), deleteList(UUID), edit(Editor)
@@ -13,9 +14,10 @@ enum LibraryPanel: Hashable {
 
 struct LibraryChoice {
     enum Action {
+        case playNext(String)
         case show(LibraryPanel), filter(CollectionFilter), favorite(String), membership(UUID, String)
         case shuffle, loop, remove(String), removeList(UUID), chooseCover(String), refresh(String)
-        case back, importFiles, layout, current
+        case back, importFiles, layout, current, bezel
     }
     let text: String
     let icon: String
@@ -38,6 +40,7 @@ extension PrototypeModel {
 
     var panelCount: Int {
         if editor != nil { return symbols.count }
+        if panel == .queue { return upcoming.count }
         if panel == .artists { return catalog.artists.count }
         return visibleAlbums?.count ?? choices.count
     }
@@ -60,6 +63,10 @@ extension PrototypeModel {
     }
 
     var wheelValue: String {
+        if panel == .queue {
+            let ids = upcoming
+            return ids.indices.contains(cursor) ? lookup[ids[cursor]]?.title ?? "" : "Очередь пуста"
+        }
         if let records = visibleAlbums, records.indices.contains(cursor) {
             let item = records[cursor].cover
             return item.albumTitle + " · " + item.credit
@@ -71,6 +78,8 @@ extension PrototypeModel {
 
     var panelTitle: String {
         switch panel {
+        case .queue: movingSong == nil ? "Далее" : "Перемещение"
+        case .nextSong: "Играть следующей"
         case .artists: "Исполнители"
         case .albums(let artist): artist ?? "Альбомы"
         case .home: "Меню"
@@ -102,6 +111,10 @@ extension PrototypeModel {
         let mix = LibraryChoice(settings.shuffle ? "Перемешивание вкл." : "Перемешивание выкл.", "shuffle", .shuffle)
         let loop = LibraryChoice("Повтор · " + settings.loop.rawValue, settings.loop == .one ? "repeat.1" : "repeat", .loop)
         switch panel {
+        case .nextSong:
+            return allTracks.filter { $0.id != playback.current?.id }.map {
+                .init($0.title + " · " + $0.artist, "text.insert", .playNext($0.id))
+            }
         case .artists:
             return catalog.artists.map { .init($0, "music.mic", .show(.albums($0))) }
         case .home:
@@ -113,12 +126,14 @@ extension PrototypeModel {
                 .init("Альбомы", "square.stack", .show(.albums(nil))),
                 .init("Исполнители", "music.mic", .show(.artists))
             ]
+            if playback.current != nil { rows.append(.init("Далее", "list.bullet", .show(.queue))) }
             if case .playlist(let id) = filter { rows.append(.init("Добавить песни", "plus", .show(.pick(id)))) }
             if let item = actionTrack { rows.append(.init("Действия с песней", "ellipsis.circle", .show(.track(item.id)))) }
             if case .playlist(let id) = filter { rows.append(.init("Изменить плейлист", "pencil", .show(.manage(id)))) }
             rows += [mix, loop, .init(listMode ? "Карусель" : "Список", "rectangle.stack", .layout)]
             if playback.current != nil { rows.append(.init("Текущий трек", "waveform", .current)) }
             rows.append(.init("Импорт из «Файлов»", "plus", .importFiles))
+            rows.append(.init(settings.showBezel == true ? "Скрыть рамку" : "Показать рамку", "rectangle", .bezel))
             return rows
         case .playlists:
             return [LibraryChoice("Создать плейлист", "plus", .show(.edit(.create(nil))))] +
@@ -141,6 +156,10 @@ extension PrototypeModel {
                 .init("Перечитать теги", "arrow.clockwise", .refresh(id)),
                 .init("Удалить песню", "trash", .show(.deleteTrack(id)), destructive: true)
             ]
+            if let current = playback.current {
+                if current.id == id { rows.insert(.init("Далее", "list.bullet", .show(.queue)), at: 2) }
+                else { rows.insert(.init("Играть следующей", "text.insert", .playNext(id)), at: 1) }
+            }
             if case .playlist(let list) = filter, settings.lists.contains(where: { $0.id == list && $0.songs.contains(id) }) {
                 rows.insert(.init("Убрать из плейлиста", "minus.circle", .membership(list, id)), at: 2)
             }
@@ -166,6 +185,7 @@ extension PrototypeModel {
     }
 
     func present(_ next: LibraryPanel?) {
+        movingSong = nil
         if let old = panel, next != nil { history.append((old, cursor)) }
         if next == nil { history.removeAll() }
         panel = next
@@ -181,7 +201,7 @@ extension PrototypeModel {
     func back() {
         if let last = history.popLast() {
             panel = last.0
-            cursor = min(last.1, max(0, choices.count - 1))
+            cursor = min(last.1, max(0, panelCount - 1))
         } else { present(nil) }
     }
 
@@ -206,14 +226,24 @@ extension PrototypeModel {
 
     func perform(_ action: LibraryChoice.Action) {
         switch action {
+        case .playNext(let id):
+            guard let current = playback.current, current.id != id, lookup[id] != nil else { return }
+            queue.playNext(id, after: current.id)
+            if panel == .nextSong { back() }
+            else if panel != .queue { present(nil) }
+            cursor = 0
+            movingSong = nil
         case .show(let next): present(next)
         case .filter(let next): browse(next)
         case .back: back()
         case .current: present(nil); showCurrent()
+        case .bezel:
+            settings.showBezel = settings.showBezel != true
+            save()
         case .layout: present(nil); playerVisible = false; listMode.toggle()
         case .shuffle:
             settings.shuffle.toggle()
-            queue.rebuild(queue.source.songs(in: allTracks, settings: settings), current: playback.current?.id,
+            queue.changeShuffle(queue.source.songs(in: allTracks, settings: settings), current: playback.current?.id,
                           shuffle: settings.shuffle)
             save()
         case .loop: settings.loop = settings.loop.next; save()

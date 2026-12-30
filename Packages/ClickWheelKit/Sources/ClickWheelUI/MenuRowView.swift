@@ -16,8 +16,8 @@ struct MenuRowView: View {
                 CoverView(track: track, root: root, small: true).frame(width: 40, height: 40)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(track.title).font(.body.weight(selected ? .medium : .regular))
-                Text(track.artist).font(.footnote).foregroundStyle(.primary.opacity(selected ? 1 : 0.72))
+                MarqueeText(track.title, active: selected).font(.body.weight(selected ? .medium : .regular))
+                MarqueeText(track.artist, active: selected).font(.footnote).foregroundStyle(.primary.opacity(selected ? 1 : 0.72))
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)

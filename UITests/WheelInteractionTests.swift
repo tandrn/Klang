@@ -123,6 +123,79 @@ final class WheelInteractionTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["trackTitle"].label, "Полдень")
     }
 
+    func testLongLabelsAndBezel() async throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-LongLabels"]
+        app.launch()
+        XCTAssertTrue(app.buttons["activeCover"].waitForExistence(timeout: 10))
+        app.buttons["activeCover"].tap()
+        XCTAssertTrue(app.buttons["toggle"].waitForExistence(timeout: 4))
+        capture("StartTitle", app)
+        try await Task.sleep(for: .seconds(4.5))
+        capture("EndTitle", app)
+        app.buttons["layout"].tap()
+        app.buttons["libraryMenu"].tap()
+        app.scrollViews.firstMatch.swipeUp()
+        app.buttons["Показать рамку"].tap()
+        XCTAssertTrue(app.buttons["Скрыть рамку"].exists)
+        capture("Bezel", app)
+        app.buttons["Скрыть рамку"].tap()
+        XCTAssertTrue(app.buttons["Показать рамку"].exists)
+    }
+
+    func testQueue() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest"]
+        app.launch()
+        let wheel = app.descendants(matching: .any)["wheel"]
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            wheel.coordinate(withNormalizedOffset: .init(dx: x, dy: y))
+        }
+        XCTAssertTrue(app.buttons["activeCover"].waitForExistence(timeout: 10))
+        point(0.5, 0.5).tap()
+        XCTAssertTrue(app.buttons["queue"].waitForExistence(timeout: 5))
+        capture("QueuePlayer", app)
+        app.buttons["queue"].tap()
+        XCTAssertEqual(wheel.value as? String, "Перевал")
+        app.buttons["queueAdd"].tap()
+        app.buttons["Полдень · Мята"].tap()
+        XCTAssertEqual(wheel.value as? String, "Полдень")
+        capture("Queue", app)
+        let first = app.cells.element(boundBy: 0)
+        let second = app.cells.element(boundBy: 1)
+        let grip = CGVector(dx: 0.972, dy: 0.5)
+        second.coordinate(withNormalizedOffset: grip).press(forDuration: 0.45,
+            thenDragTo: first.coordinate(withNormalizedOffset: .init(dx: 0.972, dy: 0.25)))
+        capture("Dragged", app)
+        XCTAssertLessThan(app.buttons["Перевал · Анна Вальц"].frame.minY, app.buttons["Полдень · Мята"].frame.minY)
+        first.coordinate(withNormalizedOffset: grip).press(forDuration: 0.45,
+            thenDragTo: second.coordinate(withNormalizedOffset: .init(dx: 0.972, dy: 0.75)))
+        XCTAssertLessThan(app.buttons["Полдень · Мята"].frame.minY, app.buttons["Перевал · Анна Вальц"].frame.minY)
+        point(0.5, 0.14).tap()
+        app.buttons["queue"].tap()
+        XCTAssertEqual(wheel.value as? String, "Полдень")
+        point(0.5, 0.5).press(forDuration: 0.8)
+        XCTAssertTrue(app.staticTexts["Перемещение"].waitForExistence(timeout: 2))
+        point(0.82, 0.32).press(forDuration: 0.1, thenDragTo: point(0.82, 0.68))
+        XCTAssertEqual(wheel.value as? String, "Полдень")
+        capture("QueueMoving", app)
+        point(0.5, 0.5).tap()
+        point(0.5, 0.14).tap()
+        point(0.86, 0.5).tap()
+        XCTAssertEqual(app.staticTexts["trackTitle"].label, "Перевал")
+        app.buttons["queue"].tap()
+        app.buttons["Поздний поезд · Депо"].tap()
+        XCTAssertEqual(app.staticTexts["queueCurrent"].label, "Поздний поезд")
+    }
+
     func testLibraryControls() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")
