@@ -82,6 +82,47 @@ final class WheelInteractionTests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
+    func testAlbumsAndArtists() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest"]
+        app.launch()
+        let wheel = app.descendants(matching: .any)["wheel"]
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            wheel.coordinate(withNormalizedOffset: .init(dx: x, dy: y))
+        }
+        let cover = app.buttons["activeCover"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 10))
+        point(0.5, 0.14).tap()
+        app.buttons["Альбомы"].tap()
+        XCTAssertEqual(wheel.value as? String, "Атлас · Анна Вальц")
+        cover.swipeLeft()
+        XCTAssertEqual(wheel.value as? String, "Волны · Северный берег")
+        point(0.82, 0.32).press(forDuration: 0.1, thenDragTo: point(0.82, 0.68))
+        XCTAssertNotEqual(wheel.value as? String, "Волны · Северный берег")
+        if wheel.value as? String == "Снег · Двор" { cover.swipeRight() }
+        if wheel.value as? String == "Сады · Мята" { cover.swipeRight() }
+        let album = try XCTUnwrap(wheel.value as? String)
+        capture("Albums", app)
+        point(0.5, 0.5).tap()
+        XCTAssertTrue(app.buttons["layout"].waitForExistence(timeout: 3))
+        capture("AlbumSongs", app)
+        app.buttons["layout"].tap()
+        XCTAssertEqual(wheel.value as? String, album)
+        point(0.5, 0.14).tap()
+        app.buttons["Исполнители"].tap()
+        capture("Artists", app)
+        app.buttons["Мята"].tap()
+        XCTAssertEqual(wheel.value as? String, "Сады · Мята")
+        cover.tap()
+        XCTAssertEqual(wheel.value as? String, "Полдень")
+        point(0.5, 0.5).tap()
+        XCTAssertEqual(app.staticTexts["trackTitle"].label, "Полдень")
+    }
+
     func testLibraryControls() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")

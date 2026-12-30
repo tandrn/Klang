@@ -103,8 +103,9 @@ actor MusicLibrary {
         let split = tags.title == nil && parts.count > 1 && Int(parts[0]) == nil
         return Track(id: id, filename: filename,
                      title: tags.title ?? (split ? parts.dropFirst().joined(separator: " - ") : stem),
-                     artist: tags.artist ?? (split ? parts[0] : artist ?? "Неизвестный исполнитель"),
-                     album: tags.album ?? album ?? "", duration: duration, added: added, metadataVersion: 1)
+                     artist: tags.artist ?? tags.albumArtist ?? (split ? parts[0] : artist ?? "Неизвестный исполнитель"),
+                     album: tags.album ?? album ?? "", duration: duration, added: added, metadataVersion: 2,
+                     albumArtist: tags.albumArtist, trackNumber: tags.trackNumber, discNumber: tags.discNumber)
     }
 
     func refresh(_ track: Track) async throws -> Track {

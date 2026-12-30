@@ -12,6 +12,18 @@ final class PrototypeModel {
     private(set) var loaded = false
     private(set) var allTracks: [Track] = []
     var settings = LibrarySettings()
+    private(set) var catalog = AlbumIndex()
+
+    private func indexAlbums() {
+        catalog = AlbumIndex(allTracks, root: library.root)
+        if case .album(let id, _) = filter, !catalog.albums.contains(where: { $0.id == id }) {
+            filter = .all
+        }
+        if case .album(let id, _) = queue.source, !catalog.albums.contains(where: { $0.id == id }) {
+            queue.source = .all
+        }
+        if panel != nil && editor == nil { cursor = min(cursor, max(0, panelCount - 1)) }
+    }
     var filter = CollectionFilter.all
     var queue = PlayQueue()
     var playerVisible = false
@@ -46,10 +58,11 @@ final class PrototypeModel {
         do {
             allTracks = try await library.read()
             settings = try LibrarySettings.read(from: library.root)
-            for i in allTracks.indices where allTracks[i].metadataVersion == nil {
+            for i in allTracks.indices where (allTracks[i].metadataVersion ?? 0) < 2 {
                 if let updated = try? await library.refresh(allTracks[i]) { allTracks[i] = updated }
             }
         } catch { notice = error.localizedDescription }
+        indexAlbums()
         rebuild()
         loaded = true
     }
@@ -87,6 +100,7 @@ final class PrototypeModel {
             settings.remove(id)
             save()
             Track.clearArtwork()
+            indexAlbums()
             rebuild()
         } catch { notice = "Не удалось удалить песню. " + error.localizedDescription }
     }
@@ -100,6 +114,7 @@ final class PrototypeModel {
             if let image { try await library.assignArtwork(image, to: item) }
             allTracks[i] = try await library.refresh(item)
             Track.clearArtwork()
+            indexAlbums()
             playback.updateMetadata(allTracks[i], root: library.root)
             rebuild()
             if allTracks[i].artwork(in: library.root) == nil {
@@ -139,6 +154,7 @@ final class PrototypeModel {
             } catch { errors.append("«\(url.lastPathComponent)» — \(error.localizedDescription)") }
         }
         allTracks.append(contentsOf: added)
+        indexAlbums()
         if !added.isEmpty && filter != .all { browse(.all) }
         else { rebuild() }
         if duplicates > 0 { errors.append("Уже в медиатеке: \(duplicates)") }
@@ -182,7 +198,7 @@ final class PrototypeModel {
     }
 
     func move(_ point: WheelPoint, radius: Double, time: Double) {
-        let items = editor == nil ? choices.count : symbols.count
+        let items = panel == nil ? 0 : panelCount
         let action = session.move(point: point, radius: radius, time: time,
                                   selection: panel != nil ? cursor : inPlayer ? Int(playback.elapsed) : state.selection,
                                   count: panel != nil ? items : inPlayer ? Int(playback.duration.rounded(.up)) + 1 : tracks.count,
@@ -234,6 +250,7 @@ final class PrototypeModel {
             else { present(.home) }
         case .menu:
             if inPlayer { playerVisible = false }
+            else if case .album(let id, let artist) = filter { returnToAlbums(id, artist: artist) }
             else { present(.home) }
         case .next, .previous:
             guard !allTracks.isEmpty else { return }
@@ -249,7 +266,7 @@ final class PrototypeModel {
         switch action {
         case .none: return
         case .scroll(let delta):
-            let limit = editor == nil ? choices.count : symbols.count
+            let limit = panelCount
             let next = max(0, min(limit - 1, cursor + delta))
             guard cursor != next else { return }
             cursor = next
@@ -259,7 +276,9 @@ final class PrototypeModel {
         case .menu, .options: back()
         case .select:
             if editor != nil { draft.append(symbols[cursor]) }
-            else if choices.indices.contains(cursor) { perform(choices[cursor].action) }
+            else if let albums = visibleAlbums, albums.indices.contains(cursor) {
+                if case .albums(let artist) = panel { browse(.album(albums[cursor].id, artist)) }
+            } else if choices.indices.contains(cursor) { perform(choices[cursor].action) }
         case .playPause:
             if editor != nil { submit() }
             else { playback.playing ? playback.pause() : playback.play() }

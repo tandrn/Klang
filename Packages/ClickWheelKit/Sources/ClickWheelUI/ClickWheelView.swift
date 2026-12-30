@@ -7,7 +7,7 @@ struct ClickWheelView: View {
 
     var body: some View {
         WheelSurface(configuration: model.configuration, pressedZone: model.pressedZone,
-                     playing: model.playback.playing, inPlayer: model.inPlayer || model.panel != nil, editing: model.editor != nil)
+                     playing: model.playback.playing, inPlayer: model.inPlayer || model.insideAlbum || model.panel != nil, editing: model.editor != nil)
             .overlay { WheelTouchCapture(model: model) }
             .aspectRatio(1, contentMode: .fit)
             .accessibilityElement(children: .ignore)

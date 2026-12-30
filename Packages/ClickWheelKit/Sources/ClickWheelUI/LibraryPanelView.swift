@@ -20,7 +20,10 @@ struct LibraryPanelView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()
-            if let editor = model.editor {
+            if let albums = model.visibleAlbums {
+                CoverCarousel(model: model, albums: albums)
+                    .padding(.top, 12)
+            } else if let editor = model.editor {
                 WheelTextEditor(model: model, editor: editor)
             } else {
                 ScrollViewReader { reader in
@@ -61,7 +64,7 @@ struct LibraryPanelView: View {
                         }
                     }
                     .id(model.panel)
-                    .onChange(of: model.cursor) { _, value in reader.scrollTo(value, anchor: .center) }
+                    .onChange(of: model.cursor, initial: true) { _, value in reader.scrollTo(value, anchor: .center) }
                 }
             }
         }

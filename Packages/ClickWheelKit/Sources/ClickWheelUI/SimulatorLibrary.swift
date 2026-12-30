@@ -29,7 +29,8 @@ enum SimulatorLibrary {
             guard let track = try await library.add(url) else { continue }
             let folder = root.appending(path: track.id)
             let fixture = Track(id: track.id, filename: track.filename, title: demo.title, artist: demo.artist,
-                                album: "Демо", duration: track.duration, added: track.added)
+                                album: ["Волны", "Атлас", "Сады", "Город", "Июль", "Снег"][id - 1],
+                                duration: track.duration, added: track.added, metadataVersion: 2)
             try JSONEncoder().encode(fixture).write(to: folder.appending(path: "track.json"))
             for small in [true, false] {
                 let name = small ? "thumb.jpg" : "cover.jpg"

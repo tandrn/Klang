@@ -7,12 +7,17 @@ struct ItemDetailView: View {
     let track: Track
     @Environment(\.dynamicTypeSize) private var size
 
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 if !size.isAccessibilitySize {
                     CoverView(track: track, root: model.library.root)
                         .containerRelativeFrame(.horizontal) { width, _ in min(133, width * 0.29) }
+                        .id(track.id)
+                        .transition(.opacity)
+                        .animation(reduced ? nil : .easeOut(duration: 0.2), value: track.id)
                         .shadow(color: .black.opacity(0.20), radius: 8, y: 5)
                 }
                 VStack(alignment: .leading, spacing: 4) {
@@ -26,6 +31,7 @@ struct ItemDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button { model.perform(.favorite(track.id)) } label: {
                     Image(systemName: model.settings.favorites.contains(track.id) ? "heart.fill" : "heart")
+                        .symbolEffect(.bounce, value: !reduced && model.settings.favorites.contains(track.id))
                         .foregroundStyle(model.settings.favorites.contains(track.id) ? Color.pink : .primary)
                         .frame(width: 44, height: 44)
                 }

@@ -37,12 +37,14 @@ struct LibrarySettings: Codable {
 }
 
 enum CollectionFilter: Equatable {
+    case album(AlbumID, String?)
     case all, favorites, playlist(UUID), search(String)
 
     var isSearch: Bool { if case .search = self { return true }; return false }
 
     func songs(in tracks: [Track], settings: LibrarySettings) -> [Track] {
         switch self {
+        case .album(let id, _): return tracks.filter { AlbumID($0) == id }.sorted(by: Track.albumOrder)
         case .all: return tracks
         case .favorites: return tracks.filter { settings.favorites.contains($0.id) }
         case .playlist(let id):

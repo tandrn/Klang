@@ -123,6 +123,8 @@ public struct PrototypeScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.inPlayer)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.17), value: model.panel)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.listMode)
         .background {
             if !opaque, model.panel == nil, model.inPlayer, let art = model.playback.current?.artwork(in: model.library.root, small: true) {
                 Image(uiImage: art).resizable().scaleEffect(1.45).blur(radius: 42, opaque: true)
@@ -133,8 +135,17 @@ public struct PrototypeScreen: View {
             }
         }
         .clipShape(.rect(cornerRadius: 28))
-        .padding(6)
-        .background(.black, in: .rect(cornerRadius: 34))
+        .padding(scheme == .dark ? 6 : 3)
+        .background {
+            if scheme == .dark {
+                RoundedRectangle(cornerRadius: 34).fill(.black)
+            } else {
+                RoundedRectangle(cornerRadius: 31)
+                    .fill(.linearGradient(colors: [Color(white: 0.69), Color(white: 0.81), Color(white: 0.94)],
+                                          startPoint: .top, endPoint: .bottom))
+                    .strokeBorder(.black.opacity(0.13), lineWidth: 0.5)
+            }
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 34)
                 .strokeBorder(.white.opacity(scheme == .dark ? 0.13 : 0), lineWidth: 0.5)
@@ -165,11 +176,11 @@ public struct PrototypeScreen: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Button { if model.inPlayer { model.apply(.menu) } else { model.listMode.toggle() } } label: {
-                Image(systemName: model.inPlayer ? "chevron.left" : model.listMode ? "square.stack" : "list.bullet")
+            Button { if model.inPlayer || model.insideAlbum { model.apply(.menu) } else { model.listMode.toggle() } } label: {
+                Image(systemName: (model.inPlayer || model.insideAlbum) ? "chevron.left" : model.listMode ? "square.stack" : "list.bullet")
                     .frame(width: 30, height: 30)
             }
-            .accessibilityLabel(model.inPlayer ? "Назад" : model.listMode ? "Обложки" : "Список")
+            .accessibilityLabel((model.inPlayer || model.insideAlbum) ? "Назад" : model.listMode ? "Обложки" : "Список")
             .accessibilityIdentifier("layout")
             if !model.inPlayer, model.playback.current != nil {
                 Button { model.present(.edit(.search)) } label: {

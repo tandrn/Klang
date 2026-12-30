@@ -2,6 +2,7 @@
 import Foundation
 
 enum LibraryPanel: Hashable {
+    case artists, albums(String?)
     case home, playlists, track(String), assign(String), manage(UUID), pick(UUID)
     case deleteTrack(String), deleteList(UUID), edit(Editor)
 
@@ -30,7 +31,39 @@ struct LibraryChoice {
 }
 
 extension PrototypeModel {
+    var visibleAlbums: [AlbumIndex.Album]? {
+        if case .albums(let artist) = panel { return catalog.albums(for: artist) }
+        return nil
+    }
+
+    var panelCount: Int {
+        if editor != nil { return symbols.count }
+        if panel == .artists { return catalog.artists.count }
+        return visibleAlbums?.count ?? choices.count
+    }
+
+    var insideAlbum: Bool {
+        if case .album = filter { return !inPlayer }
+        return false
+    }
+
+    func returnToAlbums(_ id: AlbumID, artist: String?) {
+        present(.home)
+        cursor = artist == nil ? 4 : 5
+        if let artist, let index = catalog.artists.firstIndex(of: artist),
+           catalog.albums(for: artist).contains(where: { $0.id == id }) {
+            present(.artists)
+            cursor = index
+            present(.albums(artist))
+        } else { present(.albums(nil)) }
+        cursor = visibleAlbums?.firstIndex { $0.id == id } ?? 0
+    }
+
     var wheelValue: String {
+        if let records = visibleAlbums, records.indices.contains(cursor) {
+            let item = records[cursor].cover
+            return item.albumTitle + " · " + item.credit
+        }
         if editor != nil { return String(symbols[cursor]) }
         if panel != nil, choices.indices.contains(cursor) { return choices[cursor].text }
         return actionTrack?.title ?? "Добавить музыку"
@@ -38,6 +71,8 @@ extension PrototypeModel {
 
     var panelTitle: String {
         switch panel {
+        case .artists: "Исполнители"
+        case .albums(let artist): artist ?? "Альбомы"
         case .home: "Меню"
         case .playlists: "Плейлисты"
         case .track(let id), .deleteTrack(let id): allTracks.first { $0.id == id }?.title ?? "Песня"
@@ -55,6 +90,7 @@ extension PrototypeModel {
 
     var collectionTitle: String {
         switch filter {
+        case .album: tracks.first?.albumTitle ?? "Альбом"
         case .all: "Медиатека"
         case .favorites: "Избранное"
         case .playlist(let id): listName(id)
@@ -66,12 +102,16 @@ extension PrototypeModel {
         let mix = LibraryChoice(settings.shuffle ? "Перемешивание вкл." : "Перемешивание выкл.", "shuffle", .shuffle)
         let loop = LibraryChoice("Повтор · " + settings.loop.rawValue, settings.loop == .one ? "repeat.1" : "repeat", .loop)
         switch panel {
+        case .artists:
+            return catalog.artists.map { .init($0, "music.mic", .show(.albums($0))) }
         case .home:
             var rows: [LibraryChoice] = [
                 .init("Все песни", "music.note.list", .filter(.all)),
                 .init("Поиск", "magnifyingglass", .show(.edit(.search))),
                 .init("Избранное", "heart", .filter(.favorites)),
-                .init("Плейлисты", "music.note.square.stack", .show(.playlists))
+                .init("Плейлисты", "music.note.square.stack", .show(.playlists)),
+                .init("Альбомы", "square.stack", .show(.albums(nil))),
+                .init("Исполнители", "music.mic", .show(.artists))
             ]
             if case .playlist(let id) = filter { rows.append(.init("Добавить песни", "plus", .show(.pick(id)))) }
             if let item = actionTrack { rows.append(.init("Действия с песней", "ellipsis.circle", .show(.track(item.id)))) }

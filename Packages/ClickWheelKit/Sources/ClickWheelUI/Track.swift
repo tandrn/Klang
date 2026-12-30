@@ -11,6 +11,9 @@ struct Track: Identifiable, Codable, Sendable, Equatable {
     let duration: Double
     let added: Date
     var metadataVersion: Int? = nil
+    var albumArtist: String?
+    var trackNumber: Int?
+    var discNumber: Int?
     @MainActor static func clearArtwork() {
         cache.images.removeAllObjects()
         cache.generation += 1

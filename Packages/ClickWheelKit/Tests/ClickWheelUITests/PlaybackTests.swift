@@ -53,7 +53,7 @@ final class PlaybackTests: XCTestCase {
         let model = PrototypeModel(haptics: SilentWheelHaptics(), library: library)
         await model.load()
         XCTAssertNotNil(model.selected?.artwork(in: root.appending(path: "Tracks")))
-        XCTAssertEqual(model.selected?.metadataVersion, 1)
+        XCTAssertEqual(model.selected?.metadataVersion, 2)
     }
 
     func testImportDuplicateInvalidOfflineSeekAndQueue() async throws {
