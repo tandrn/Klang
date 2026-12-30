@@ -1,0 +1,37 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 77;
+ objects = {
+ AAAAAAAAAAAAAAAAAAAAAAA1 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 2730; TargetAttributes = {AAAAAAAAAAAAAAAAAAAAAAA2 = {ProvisioningStyle = Automatic;}; AAAAAAAAAAAAAAAAAAAAAA20 = {TestTargetID = AAAAAAAAAAAAAAAAAAAAAAA2;};};}; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAA3; developmentRegion = en; knownRegions = (en, Base); mainGroup = AAAAAAAAAAAAAAAAAAAAAAA4; packageReferences = (AAAAAAAAAAAAAAAAAAAAAAA5,); preferredProjectObjectVersion = 77; productRefGroup = AAAAAAAAAAAAAAAAAAAAAAA6; projectDirPath = ""; projectRoot = ""; targets = (AAAAAAAAAAAAAAAAAAAAAAA2,AAAAAAAAAAAAAAAAAAAAAA20,); };
+ AAAAAAAAAAAAAAAAAAAAAAA2 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAA7; buildPhases = (AAAAAAAAAAAAAAAAAAAAAAA8,AAAAAAAAAAAAAAAAAAAAAAA9,AAAAAAAAAAAAAAAAAAAAAA10,); buildRules = (); dependencies = (); name = WheelPrototype; packageProductDependencies = (AAAAAAAAAAAAAAAAAAAAAA11,); productName = WheelPrototype; productReference = AAAAAAAAAAAAAAAAAAAAAA12; productType = "com.apple.product-type.application"; };
+ AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAA13,AAAAAAAAAAAAAAAAAAAAAA21,AAAAAAAAAAAAAAAAAAAAAAA6,); sourceTree = "<group>"; };
+ AAAAAAAAAAAAAAAAAAAAAAA5 = {isa = XCLocalSwiftPackageReference; relativePath = Packages/ClickWheelKit; };
+ AAAAAAAAAAAAAAAAAAAAAAA6 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAA12,AAAAAAAAAAAAAAAAAAAAAA22,); name = Products; sourceTree = "<group>"; };
+ AAAAAAAAAAAAAAAAAAAAAAA8 = {isa = PBXSourcesBuildPhase; files = (AAAAAAAAAAAAAAAAAAAAAA14,); };
+ AAAAAAAAAAAAAAAAAAAAAAA9 = {isa = PBXFrameworksBuildPhase; files = (AAAAAAAAAAAAAAAAAAAAAA15,); };
+ AAAAAAAAAAAAAAAAAAAAAA10 = {isa = PBXResourcesBuildPhase; files = (); };
+ AAAAAAAAAAAAAAAAAAAAAA11 = {isa = XCSwiftPackageProductDependency; package = AAAAAAAAAAAAAAAAAAAAAAA5; productName = ClickWheelUI; };
+ AAAAAAAAAAAAAAAAAAAAAA12 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = WheelPrototype.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ AAAAAAAAAAAAAAAAAAAAAA13 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/WheelPrototypeApp.swift; sourceTree = "<group>"; };
+ AAAAAAAAAAAAAAAAAAAAAA14 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA13; };
+ AAAAAAAAAAAAAAAAAAAAAA15 = {isa = PBXBuildFile; productRef = AAAAAAAAAAAAAAAAAAAAAA11; };
+ AAAAAAAAAAAAAAAAAAAAAA20 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA23; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA24,); buildRules = (); dependencies = (AAAAAAAAAAAAAAAAAAAAAA25,); name = WheelPrototypeUITests; productName = WheelPrototypeUITests; productReference = AAAAAAAAAAAAAAAAAAAAAA22; productType = "com.apple.product-type.bundle.ui-testing"; };
+ AAAAAAAAAAAAAAAAAAAAAA21 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/WheelInteractionTests.swift; sourceTree = "<group>"; };
+ AAAAAAAAAAAAAAAAAAAAAA22 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = WheelPrototypeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+ AAAAAAAAAAAAAAAAAAAAAA24 = {isa = PBXSourcesBuildPhase; files = (AAAAAAAAAAAAAAAAAAAAAA26,); };
+ AAAAAAAAAAAAAAAAAAAAAA25 = {isa = PBXTargetDependency; target = AAAAAAAAAAAAAAAAAAAAAAA2; targetProxy = AAAAAAAAAAAAAAAAAAAAAA27; };
+ AAAAAAAAAAAAAAAAAAAAAA26 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA21; };
+ AAAAAAAAAAAAAAAAAAAAAA27 = {isa = PBXContainerItemProxy; containerPortal = AAAAAAAAAAAAAAAAAAAAAAA1; proxyType = 1; remoteGlobalIDString = AAAAAAAAAAAAAAAAAAAAAAA2; remoteInfo = WheelPrototype; };
+ AAAAAAAAAAAAAAAAAAAAAAA3 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA31,AAAAAAAAAAAAAAAAAAAAAA32,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ AAAAAAAAAAAAAAAAAAAAAA31 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; TARGETED_DEVICE_FAMILY = 1; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = A46RZSXJF9; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+ AAAAAAAAAAAAAAAAAAAAAA32 = {isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; TARGETED_DEVICE_FAMILY = 1; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = A46RZSXJF9; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; VALIDATE_PRODUCT = YES; }; };
+ AAAAAAAAAAAAAAAAAAAAAAA7 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA71,AAAAAAAAAAAAAAAAAAAAAA72,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ AAAAAAAAAAAAAAAAAAAAAA71 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.danielzanyshov.WheelPrototype; PRODUCT_NAME = "$(TARGET_NAME)"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.2; INFOPLIST_FILE = App/Info.plist; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;  }; };
+ AAAAAAAAAAAAAAAAAAAAAA72 = {isa = XCBuildConfiguration; name = Release; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.danielzanyshov.WheelPrototype; PRODUCT_NAME = "$(TARGET_NAME)"; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.2; INFOPLIST_FILE = App/Info.plist; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;  }; };
+ AAAAAAAAAAAAAAAAAAAAAA23 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAA231,AAAAAAAAAAAAAAAAAAAAA232,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ AAAAAAAAAAAAAAAAAAAAA231 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.danielzanyshov.WheelPrototypeUITests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_TARGET_NAME = WheelPrototype; GENERATE_INFOPLIST_FILE = YES;  }; };
+ AAAAAAAAAAAAAAAAAAAAA232 = {isa = XCBuildConfiguration; name = Release; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = com.danielzanyshov.WheelPrototypeUITests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_TARGET_NAME = WheelPrototype; GENERATE_INFOPLIST_FILE = YES;  }; };
+ }; rootObject = AAAAAAAAAAAAAAAAAAAAAAA1;
+}

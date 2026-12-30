@@ -1,0 +1,202 @@
+#if os(iOS)
+import AVFoundation
+import MediaPlayer
+import Observation
+
+@MainActor @Observable
+final class Playback: NSObject, AVAudioPlayerDelegate {
+    private(set) var current: Track?
+    private(set) var playing = false
+    private(set) var position = 0.0
+    var error: String?
+    var onAdvance: ((Int, Bool) -> Void)?
+    @ObservationIgnored private var file: URL?
+    @ObservationIgnored private var activeID: ObjectIdentifier?
+    @ObservationIgnored private var seekSequence = 0
+    @ObservationIgnored private var clockAnchor: TimeInterval?
+    @ObservationIgnored private var resumeAfterInterruption = false
+    @ObservationIgnored private var registered = false
+    @ObservationIgnored private var artwork: MPMediaItemArtwork?
+    @ObservationIgnored private let session = AudioSessionController()
+    @ObservationIgnored private var revision = 0
+
+    var duration: Double { current?.duration ?? 0 }
+    var elapsed: Double {
+        guard let clockAnchor, playing else { return position }
+        return min(duration, position + ProcessInfo.processInfo.systemUptime - clockAnchor)
+    }
+
+    func start(_ track: Track, root: URL) {
+        file = track.file(in: root)
+        activeID = nil
+        playing = false
+        current = track
+        position = 0
+        artwork = track.artwork(in: root).map { image in
+            MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+        }
+        play()
+    }
+
+    func clear() {
+        pause()
+        file = nil
+        current = nil
+        position = 0
+        artwork = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    func updateMetadata(_ track: Track, root: URL) {
+        guard current?.id == track.id else { return }
+        current = track
+        artwork = track.artwork(in: root).map { image in
+            MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+        }
+        publish()
+    }
+
+    func play() {
+        guard let file, !playing else { return }
+        if !registered { registerControls() }
+        if position >= duration { position = 0 }
+        playing = true
+        clockAnchor = nil
+        revision += 1
+        let request = revision
+        let start = position
+        let sequence = seekSequence
+        Task {
+            do {
+                let id = try await session.play(url: file, delegate: self, from: start, revision: request)
+                guard revision == request, let id else { return }
+                activeID = id
+                clockAnchor = ProcessInfo.processInfo.systemUptime
+                if sequence != seekSequence { seek(position) }
+                publish()
+            } catch {
+                guard revision == request else { return }
+                pause()
+                self.error = "Не удалось начать воспроизведение. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func pause() {
+        resumeAfterInterruption = false
+        position = elapsed
+        activeID = nil
+        playing = false
+        clockAnchor = nil
+        revision += 1
+        let request = revision
+        Task { await session.pause(revision: request) }
+        publish()
+    }
+
+    func seek(_ seconds: Double) {
+        guard current != nil, seconds.isFinite else { return }
+        position = min(max(seconds, 0), max(0, duration - 0.01))
+        seekSequence += 1
+        if activeID != nil {
+            clockAnchor = ProcessInfo.processInfo.systemUptime
+            let request = revision, time = position, sequence = seekSequence
+            Task { await session.seek(time, revision: request, sequence: sequence) }
+        }
+        publish()
+    }
+
+    // Reconcile the display clock with the decoder after backgrounding or route changes.
+    func synchronize() async {
+        guard activeID != nil else { return }
+        let request = revision, sequence = seekSequence
+        guard let time = await session.time(revision: request),
+              revision == request, sequence == seekSequence, playing else { return }
+        position = time
+        clockAnchor = ProcessInfo.processInfo.systemUptime
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let id = ObjectIdentifier(player)
+        Task { @MainActor [weak self] in
+            guard let self, self.activeID == id else { return }
+            self.activeID = nil
+            self.playing = false
+            self.position = self.duration
+            if flag { self.onAdvance?(1, true) }
+            else { self.error = "Не удалось дочитать аудиофайл." }
+            if !self.playing { self.pause() }
+        }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        audioPlayerDidFinishPlaying(player, successfully: false)
+    }
+
+    private func publish() {
+        guard let current, registered else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: current.title, MPMediaItemPropertyArtist: current.artist,
+            MPMediaItemPropertyAlbumTitle: current.album, MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0
+        ]
+        info[MPMediaItemPropertyArtwork] = artwork
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func registerControls() {
+        registered = true
+        let center = MPRemoteCommandCenter.shared()
+        let commands: [(MPRemoteCommand, @MainActor (Playback) -> Void)] = [
+            (center.playCommand, { $0.play() }), (center.pauseCommand, { $0.pause() }),
+            (center.togglePlayPauseCommand, { $0.playing ? $0.pause() : $0.play() }),
+            (center.nextTrackCommand, { $0.onAdvance?(1, false) }),
+            (center.previousTrackCommand, { $0.onAdvance?(-1, false) })
+        ]
+        for (command, perform) in commands {
+            command.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in if let self { perform(self) } }
+                return .success
+            }
+        }
+        center.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
+            guard let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else {
+                return .commandFailed
+            }
+            Task { @MainActor in self?.seek(seconds) }
+            return .success
+        }
+        let notifications = NotificationCenter.default
+        notifications.addObserver(self, selector: #selector(interruption),
+                                  name: AVAudioSession.interruptionNotification, object: nil)
+        notifications.addObserver(self, selector: #selector(routeChanged),
+                                  name: AVAudioSession.routeChangeNotification, object: nil)
+    }
+
+    @objc nonisolated private func interruption(_ note: Notification) {
+        let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        let flags = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if raw == AVAudioSession.InterruptionType.began.rawValue {
+                let wasPlaying = self.playing
+                self.pause()
+                self.resumeAfterInterruption = wasPlaying
+            } else if raw == AVAudioSession.InterruptionType.ended.rawValue {
+                let resume = self.resumeAfterInterruption
+                self.resumeAfterInterruption = false
+                if resume && AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume) {
+                    self.play()
+                }
+            }
+        }
+    }
+
+    @objc nonisolated private func routeChanged(_ note: Notification) {
+        guard note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ==
+                AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+        Task { @MainActor [weak self] in self?.pause() }
+    }
+}
+#endif
