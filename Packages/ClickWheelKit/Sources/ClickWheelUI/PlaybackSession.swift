@@ -43,6 +43,7 @@ extension PrototypeModel {
         queue = restored
         let source = restored.source.songs(in: allTracks, settings: settings)
         filter = source.contains(where: { $0.id == song.id }) ? restored.source : .all
+        if case .snapshot = filter { filter = .all }
         listMode = filter != .all
         restoreSelection(song)
         playback.start(song, root: library.root, restoring: saved.position)

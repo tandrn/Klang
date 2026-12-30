@@ -22,6 +22,15 @@ extension Track {
     }
     var albumTitle: String { album.cleaned.isEmpty ? "Без альбома" : album.cleaned }
 
+    var artistNames: [String] {
+        let names = (artists ?? []).map { $0.cleaned }.filter { !$0.isEmpty }
+        return names.isEmpty ? [artist.cleaned.isEmpty ? credit : artist.cleaned] : names
+    }
+
+    func belongs(to name: String) -> Bool {
+        (artistNames + [credit]).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
     static func albumOrder(_ lhs: Track, _ rhs: Track) -> Bool {
         let a = (lhs.discNumber ?? 1, lhs.trackNumber ?? Int.max)
         let b = (rhs.discNumber ?? 1, rhs.trackNumber ?? Int.max)
@@ -61,7 +70,7 @@ struct AlbumIndex {
         for record in records {
             var seen = Set<String>()
             for song in groups[record.id] ?? [] {
-                let namesOnTrack = song.artists ?? [song.artist]
+                let namesOnTrack = song.artistNames
                 let credits = song.albumArtist.map { [$0] } ?? []
                 for artist in (namesOnTrack + credits).map({ $0.cleaned }) where !artist.isEmpty {
                     let key = artist.lowercased()

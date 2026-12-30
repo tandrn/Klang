@@ -6,6 +6,7 @@ struct LibrarySettings: Codable {
         var id = UUID()
         var name: String
         var songs: [String] = []
+        var coverKey: UUID?
     }
 
     enum Loop: String, Codable {
@@ -15,13 +16,23 @@ struct LibrarySettings: Codable {
         var next: Self { self == .off ? .all : self == .all ? .one : .off }
     }
 
+    var listening: Listening?
     var favorites: Set<String> = []
     var lists: [Playlist] = []
+    var librarySort: LibrarySort?
+    var randomOrder: [String]?
+    var descending: Bool?
+    var modern: Bool?
+    var folder: FolderAccess?
+    var onlinePortraits: Bool?
+    var albumColors: Bool?
     var compactTitles: Bool?
     var shuffle = false
     var loop = Loop.off
 
     mutating func remove(_ id: String) {
+        listening?.entries[id] = nil
+        randomOrder?.removeAll { $0 == id }
         favorites.remove(id)
         for i in lists.indices { lists[i].songs.removeAll { $0 == id } }
     }
@@ -38,25 +49,32 @@ struct LibrarySettings: Codable {
 }
 
 enum CollectionFilter: Equatable, Codable {
-    case album(AlbumID, String?)
+    case album(AlbumID, String?), artist(String)
+    case snapshot([String])
     case all, favorites, playlist(UUID), search(String)
 
     var isSearch: Bool { if case .search = self { return true }; return false }
 
     func songs(in tracks: [Track], settings: LibrarySettings) -> [Track] {
         switch self {
+        case .artist(let artist):
+            return tracks.filter { $0.belongs(to: artist) }.sorted {
+                let left = $0.albumTitle, right = $1.albumTitle
+                return left == right ? Track.albumOrder($0, $1) : left.localizedStandardCompare(right) == .orderedAscending
+            }
         case .album(let id, _): return tracks.filter { AlbumID($0) == id }.sorted(by: Track.albumOrder)
-        case .all: return tracks
+        case .all:
+            guard settings.modern == true, let sort = settings.librarySort else { return tracks }
+            return sort.ordered(tracks, descending: settings.descending == true, randomOrder: settings.randomOrder)
         case .favorites: return tracks.filter { settings.favorites.contains($0.id) }
+        case .snapshot(let ids):
+            let lookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+            return ids.compactMap { lookup[$0] }
         case .playlist(let id):
             let lookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
             return settings.lists.first { $0.id == id }?.songs.compactMap { lookup[$0] } ?? []
         case .search(let query):
-            let words = query.split(whereSeparator: \.isWhitespace)
-            return tracks.filter { track in
-                let text = [track.title, track.artist, track.album].joined(separator: " ")
-                return words.allSatisfy { text.localizedStandardContains(String($0)) }
-            }
+            return LibrarySearch(query).songs(tracks)
         }
     }
 }

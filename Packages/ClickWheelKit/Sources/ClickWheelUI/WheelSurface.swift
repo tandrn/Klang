@@ -48,7 +48,7 @@ struct WheelSurface: View {
                     .scaleEffect(pressedZone == .next ? 0.88 : 1)
                     .offset(x: radialOffset)
                 Image(systemName: favorite.map { $0 ? "heart.fill" : "heart" } ?? (editing ? "checkmark" : playing ? "pause.fill" : "play.fill"))
-                    .foregroundStyle(favorite == true ? Color.pink : palette.icon)
+                    .foregroundStyle(favorite == true ? Color.primary : palette.icon)
                     .symbolEffect(.bounce, value: !reduceMotion && favorite == true)
                     .opacity(pressedZone == .playPause ? 0.42 : 1)
                     .scaleEffect(pressedZone == .playPause ? 0.88 : 1)

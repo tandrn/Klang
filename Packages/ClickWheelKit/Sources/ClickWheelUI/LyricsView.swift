@@ -5,6 +5,9 @@ struct LyricsView: View {
     let model: PrototypeModel
     var split = false
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @AppStorage("automaticLRCLIB") private var automatic = true
+    @State private var retry = 0
+    @State private var message: String?
     @State private var loadedTrackID: String?
     @State private var active: Int?
     @State private var touching = false
@@ -23,19 +26,35 @@ struct LyricsView: View {
             .animation(reduced ? nil : .easeOut(duration: 0.26), value: loadedTrackID)
             if !split { controls }
         }
-        .task(id: trackID) {
+        .task(id: "\(trackID ?? "")-\(retry)-\(automatic)") {
+            message = nil
             loadedTrackID = nil
             touching = false
             active = nil
             model.lines = []
             model.lyricIndex = 0
             model.browsingLyrics = false
-            guard let id = trackID else { return }
-            let loaded = await model.library.lyrics(id)
+            guard let id = trackID, let song = model.playback.current, song.id == id else { return }
+            var loaded = await model.library.lyrics(id)
+            guard !Task.isCancelled else { return }
+            if loaded.isEmpty && automatic && !ProcessInfo.processInfo.arguments.contains("-WheelUITest") {
+                do {
+                    loaded = try await model.library.fetchLyrics(song)
+                    guard !Task.isCancelled else { return }
+                    if loaded.isEmpty { message = "В LRCLIB нет подходящего текста" }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    message = "Не удалось загрузить текст из LRCLIB"
+                }
+            }
             guard !Task.isCancelled, model.playback.current?.id == id else { return }
             model.lines = loaded
             loadedTrackID = id
-            while !Task.isCancelled {
+            while !Task.isCancelled && !model.closingLyrics {
+                if model.lines.isEmpty || model.lines.first?.time == -1 {
+                    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                    continue
+                }
                 let time = model.playback.elapsed
                 var low = 0, high = model.lines.count
                 while low < high {
@@ -45,7 +64,7 @@ struct LyricsView: View {
                 let index = low == 0 ? nil : low - 1
                 if active != index { active = index }
                 if !model.browsingLyrics, model.lyricIndex != (index ?? 0) { model.lyricIndex = index ?? 0 }
-                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(model.playback.playing ? 50 : 180)) } catch { return }
             }
         }
     }
@@ -55,17 +74,20 @@ struct LyricsView: View {
             if lines.isEmpty {
                 VStack(spacing: 0) {
                     Image(systemName: "quote.bubble").font(.largeTitle).foregroundStyle(.secondary)
+                    if let message {
+                        Text(message).multilineTextAlignment(.center).padding()
+                        Button("Повторить поиск") { retry += 1 }.buttonStyle(.glass)
+                    }
                     Button("Выбрать LRC или TTML", systemImage: "plus") { model.requestLyrics() }
                         .buttonStyle(.glassProminent).padding()
                 }
             } else {
                 transcript(lines)
-                    .id(model.fullLyrics)
                     .transition(.opacity)
-                    .opacity(model.switchingLyricsSize ? 0 : 1)
-                    .animation(model.switchingLyricsSize ? .easeOut(duration: 0.09) : .easeIn(duration: 0.18).delay(reduced ? 0 : 0.12), value: model.switchingLyricsSize)
                     .clipped()
             }
+        } else if automatic && trackID != nil {
+            DelayedLyricsProgress().id(retry).transition(.opacity)
         }
     }
 
@@ -75,6 +97,7 @@ struct LyricsView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(lines.enumerated(), id: \.offset) { index, line in
                         Button {
+                            guard line.time >= 0 else { return }
                             model.playback.seek(line.time)
                             model.browsingLyrics = false
                             active = index
@@ -93,11 +116,12 @@ struct LyricsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .padding(.vertical, model.fullLyrics ? 9 : 4)
-                                .foregroundStyle(Color.primary.opacity(index == active ? 1 : 0.53))
+                                .foregroundStyle(Color.primary.opacity(line.time < 0 || index == active ? 1 : 0.53))
                                 .animation(reduced ? nil : .easeInOut(duration: 0.26), value: index == active)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .allowsHitTesting(line.time >= 0)
                         .accessibilityLabel(line.text)
                         .accessibilityAddTraits(index == active ? .isSelected : [])
                         .id(index)
@@ -112,9 +136,13 @@ struct LyricsView: View {
             .onChange(of: visibleLine) { _, value in
                 if touching, model.browsingLyrics, let value { model.lyricIndex = value }
             }
+            .onChange(of: model.fullLyrics) {
+                touching = false
+                center(model.lyricIndex, reader)
+            }
             .onChange(of: split) { _, _ in
                 touching = false
-                reader.scrollTo(model.lyricIndex, anchor: .center)
+                center(model.lyricIndex, reader)
             }
             .onScrollPhaseChange { _, phase in
                 touching = phase == .interacting || phase == .decelerating
@@ -130,8 +158,9 @@ struct LyricsView: View {
             }
             .onChange(of: model.browsingLyrics) { _, browsing in
                 if !browsing {
-                    model.lyricIndex = active ?? 0
-                    center(model.lyricIndex, reader)
+                    let target = active ?? 0
+                    if model.lyricIndex == target { center(target, reader) }
+                    else { model.lyricIndex = target }
                 }
             }
 
@@ -144,6 +173,7 @@ struct LyricsView: View {
     }
 
     private func center(_ index: Int, _ reader: ScrollViewProxy) {
+        guard !model.closingLyrics else { return }
         withAnimation(reduced ? nil : .smooth(duration: model.browsingLyrics ? 0.2 : 0.45)) {
             reader.scrollTo(index, anchor: .center)
         }
@@ -152,7 +182,8 @@ struct LyricsView: View {
     private var controls: some View {
         HStack(spacing: 12) {
             Button { model.apply(.playPause) } label: {
-                Image(systemName: model.playback.playing ? "pause.fill" : "play.fill").frame(width: 30, height: 30)
+                Image(systemName: model.playback.playing ? "pause.fill" : "play.fill")
+                    .contentTransition(reduced ? .opacity : .symbolEffect(.replace)).frame(width: 30, height: 30)
             }.accessibilityLabel(model.playback.playing ? "Пауза" : "Воспроизвести")
             if model.seekDirection != 0 {
                 let seconds = Int(model.playback.position)
@@ -178,6 +209,23 @@ struct LyricsView: View {
         .buttonBorderShape(.circle)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .animation(KlangMotion.content, value: model.browsingLyrics)
+        .animation(KlangMotion.fade, value: model.seekDirection)
+        .animation(KlangMotion.feedback, value: model.playback.playing)
+    }
+}
+
+private struct DelayedLyricsProgress: View {
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView("Поиск текста в LRCLIB…")
+            .opacity(visible ? 1 : 0)
+            .accessibilityHidden(!visible)
+            .task {
+                do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
+                withAnimation(KlangMotion.fade) { visible = true }
+            }
     }
 }
 #endif

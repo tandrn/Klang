@@ -11,6 +11,10 @@ final class PrototypeModel {
     private(set) var importing = false
     private(set) var loaded = false
     private(set) var allTracks: [Track] = []
+    let download = DownloadState()
+    let folder = ImportFolder()
+    var avatarRevision = 0
+    var photoRevision = 0
     var settings = LibrarySettings()
     private(set) var catalog = AlbumIndex()
 
@@ -25,6 +29,11 @@ final class PrototypeModel {
         }
         if panel != nil && editor == nil { cursor = min(cursor, max(0, panelCount - 1)) }
     }
+    var closingLyrics = false
+    var miniHidden = false
+    var pickingSongs: LibrarySettings.Playlist?
+    var catalogTab: LibraryTab?
+    var catalogPaths: [LibraryTab: [CatalogRoute]] = [:]
     var filter = CollectionFilter.all
     var queue = PlayQueue() {
         didSet { scheduleCheckpoint() }
@@ -38,16 +47,9 @@ final class PrototypeModel {
     var lyricIndex = 0
     var browsingLyrics = false
     var lyricsExpanded = false
-    var switchingLyricsSize = false
     func toggleLyricsSize() {
-        guard panel == .lyrics, !switchingLyricsSize else { return }
-        withAnimation(.easeOut(duration: 0.09), completionCriteria: .removed) {
-            switchingLyricsSize = true
-        } completion: { [weak self] in
-            guard let self else { return }
-            if self.panel == .lyrics { self.lyricsExpanded.toggle() }
-            self.switchingLyricsSize = false
-        }
+        guard panel == .lyrics else { return }
+        lyricsExpanded.toggle()
     }
     var fullLyrics: Bool { panel == .lyrics && lyricsExpanded }
     var showsHeart: Bool { inPlayer && panel == nil }
@@ -66,6 +68,8 @@ final class PrototypeModel {
     var notice: String?
     let library: MusicLibrary
     let playback = Playback()
+    let sleepTimer = SleepTimer()
+    var listening: Listening { settings.listening ?? Listening() }
 
     var selected: Track? { tracks.indices.contains(state.selection) ? tracks[state.selection] : nil }
     var inPlayer: Bool { playerVisible && playback.current != nil }
@@ -78,6 +82,12 @@ final class PrototypeModel {
     init(haptics: any WheelHaptics, library: MusicLibrary = MusicLibrary()) {
         self.haptics = haptics
         self.library = library
+        playback.onStarted = { [weak self] id in
+            guard let self else { return }
+            if self.settings.listening == nil { self.settings.listening = Listening() }
+            self.settings.listening?.record(id)
+            self.save()
+        }
         playback.onCheckpoint = { [weak self] in self?.checkpoint() }
         playback.onSeek = { [weak self] in self?.scheduleCheckpoint() }
         playback.onAdvance = { [weak self] step, automatic in self?.advance(step, automatic: automatic) }
@@ -109,7 +119,8 @@ final class PrototypeModel {
         tracks = filter.songs(in: allTracks, settings: settings)
         state = WheelState(count: tracks.count)
         state.scroll(by: tracks.firstIndex { $0.id == id } ?? previous)
-        queue.sync(queue.source.songs(in: allTracks, settings: settings), library: allTracks, current: playback.current?.id, shuffle: settings.shuffle)
+        let source = queue.source == filter ? tracks : queue.source.songs(in: allTracks, settings: settings)
+        queue.sync(source, library: allTracks, current: playback.current?.id, shuffle: settings.shuffle)
         clampQueueSelection()
     }
 
@@ -122,6 +133,8 @@ final class PrototypeModel {
     func browse(_ next: CollectionFilter) {
         present(nil)
         playerVisible = false
+        catalogTab = nil
+        if !modern { catalogPaths.removeAll() }
         filter = next
         if next != .all { listMode = true }
         rebuild(keep: false)
@@ -133,7 +146,11 @@ final class PrototypeModel {
         defer { importing = false }
         do {
             try await library.remove(track)
-            if playback.current?.id == id { playback.clear(); playerVisible = false }
+            if playback.current?.id == id {
+                sleepTimer.set(.off, playback: playback)
+                playback.clear()
+                playerVisible = false
+            }
             allTracks.removeAll { $0.id == id }
             settings.remove(id)
             save()
@@ -161,8 +178,9 @@ final class PrototypeModel {
         } catch { notice = error.localizedDescription }
     }
 
-    func add(_ urls: [URL]) async {
-        guard !importing, loaded else { return }
+    @discardableResult
+    func add(_ urls: [URL], fromLink: Bool = false, onSuccess: () -> Void = {}) async -> String {
+        guard !importing, loaded else { return "Медиатека занята" }
         importing = true
         defer { importing = false }
         var errors: [String] = []
@@ -173,6 +191,8 @@ final class PrototypeModel {
                 if url.pathExtension.lowercased() == "zip" {
                     let result = try await library.importArchive(url)
                     added += result.tracks
+                    if fromLink { duplicates += result.ids.count - result.tracks.count }
+                    avatarRevision += 1
                     errors += result.errors
                     var seen = Set<String>()
                     let ids = result.ids.filter { seen.insert($0).inserted }
@@ -193,10 +213,13 @@ final class PrototypeModel {
         }
         allTracks.append(contentsOf: added)
         indexAlbums()
-        if !added.isEmpty && filter != .all { browse(.all) }
+        if !fromLink && !added.isEmpty && filter != .all { browse(.all) }
         else { rebuild() }
+        if errors.isEmpty { onSuccess() }
         if duplicates > 0 { errors.append("Уже в медиатеке: \(duplicates)") }
-        if !errors.isEmpty { notice = errors.prefix(4).joined(separator: "\n") }
+        let summary = errors.prefix(4).joined(separator: "\n")
+        if !fromLink && !errors.isEmpty { notice = summary }
+        return "Добавлено треков: \(added.count)" + (summary.isEmpty ? "" : "\n" + summary)
     }
 
     func open(_ index: Int) {
@@ -211,11 +234,13 @@ final class PrototypeModel {
         if let index = tracks.firstIndex(where: { $0.id == current.id }) {
             state.scroll(by: index - state.selection)
         }
+        miniHidden = false
         playerVisible = true
         haptics.buttonPressed()
     }
 
     func advance(_ step: Int, automatic: Bool = false) {
+        if automatic && sleepTimer.consumeEnd(playback: playback) { return }
         if playback.current == nil {
             queue.source = filter
             queue.rebuild(tracks, current: selected?.id, shuffle: settings.shuffle)
@@ -227,6 +252,7 @@ final class PrototypeModel {
     }
 
     func startQueued(_ track: Track) {
+        miniHidden = false
         let id = track.id
         movingSong = nil
         playback.start(track, root: library.root)
@@ -256,7 +282,7 @@ final class PrototypeModel {
                 let stride = tick < 12 ? 1.0 : tick < 30 ? 2.0 : 4.0
                 let time = self.playback.elapsed + Double(direction) * stride
                 let end = max(0, self.playback.duration - 0.3)
-                self.playback.seek(min(time, end))
+                self.playback.seek(min(time, end), continuous: true)
                 if time <= 0 || time >= end { return }
                 tick += 1
                 do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
@@ -329,7 +355,7 @@ final class PrototypeModel {
         case .scroll(let delta):
             if inPlayer {
                 let before = playback.elapsed
-                playback.seek(before + Double(delta))
+                playback.seek(before + Double(delta), continuous: true)
                 guard abs(before - playback.position) > 0.001 else { return }
             } else if !state.scroll(by: delta) { return }
             haptics.selectionChanged()
@@ -344,7 +370,8 @@ final class PrototypeModel {
                 queue.rebuild(tracks, current: selected.id, shuffle: settings.shuffle)
                 if playback.current?.id != selected.id { playback.start(selected, root: library.root) }
                 else if !playback.playing { playback.play() }
-                playerVisible = true
+                miniHidden = false
+                playerVisible = !(modern && filter == .all)
             } else if allTracks.isEmpty { coverTarget = nil; filePicker = true }
             else { present(.home) }
         case .menu:

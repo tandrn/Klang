@@ -1,6 +1,6 @@
 {
   "fill": {
-    "automatic-gradient": "extended-srgb:0.99,0.24,0.075,1.0"
+    "automatic-gradient": "extended-srgb:0.34,0.34,0.34,1.0"
   },
   "groups": [
     {
@@ -8,7 +8,15 @@
       "layers": [
         {
           "image-name": "Play.svg",
-          "name": "Play"
+          "name": "Play",
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.94,0.94,0.94,1.0"
+              }
+            }
+          ]
         }
       ],
       "specular": true

@@ -84,7 +84,7 @@ public struct AlbumArchive {
     public func cover(for track: Entry) -> Entry? {
         var folder = track.folder
         while true {
-            let candidates = entries.filter { $0.isImage && $0.folder == folder }
+            let candidates = entries.filter { $0.isImage && $0.folder == folder && $0.stem.lowercased() != "artist" }
             for key in [track.stem.lowercased(), "cover", "folder", "front", "album", "artwork", "обложка"] {
                 if let match = candidates.first(where: { $0.stem.lowercased() == key }) { return match }
             }

@@ -42,12 +42,14 @@ struct WordHighlight: View {
     let words: [TimedLine.Word]
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    @Environment(\.playbackMotionActive) private var motionActive
+
     var body: some View {
         let label = words.enumerated().reduce(Text(verbatim: "")) { text, entry in
             let part = Text(verbatim: entry.element.text).customAttribute(Marker(index: entry.offset))
             return Text("\(text)\(part)")
         }
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : 1.0 / 60, paused: !playback.playing)) { _ in
+        TimelineView(.animation(minimumInterval: reduced ? 0.1 : 1.0 / 60, paused: !motionActive || !playback.playing)) { _ in
             label.textRenderer(Sweep(words: words, time: playback.elapsed, reduced: reduced))
         }
         .accessibilityLabel(words.map(\.text).joined())

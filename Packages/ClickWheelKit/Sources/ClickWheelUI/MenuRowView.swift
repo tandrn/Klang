@@ -19,11 +19,11 @@ struct MenuRowView: View {
                 MarqueeText(track.title, active: selected).font(.body.weight(selected ? .medium : .regular))
                 MarqueeText(track.artist, active: selected).font(.footnote).foregroundStyle(.primary.opacity(selected ? 1 : 0.72))
             }
-            .lineLimit(1)
+            .lineLimit(nil)
             .frame(maxWidth: .infinity, alignment: .leading)
             if favorite {
                 Image(systemName: "heart.fill").font(.footnote)
-                    .foregroundStyle(selected ? Color.white : .pink)
+                    .foregroundStyle(selected ? Color.white : .primary)
                     .accessibilityLabel("В избранном")
             }
             if playing || selected {
@@ -35,6 +35,7 @@ struct MenuRowView: View {
         .padding(.vertical, 7)
         .foregroundStyle(selected ? Color.white : .primary)
         .background { if selected { Rectangle().fill(WheelPalette(scheme).accent) } }
+        .animation(KlangMotion.fade, value: selected)
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

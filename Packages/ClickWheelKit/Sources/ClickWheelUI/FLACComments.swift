@@ -36,7 +36,7 @@ enum FLACComments {
             guard let length = integer(), length <= rest.count else { break }
             let field = rest.prefix(length)
             rest = rest.dropFirst(length)
-            guard length <= 8192, let text = String(data: field, encoding: .utf8) else { continue }
+            guard length <= 1_048_576, let text = String(data: field, encoding: .utf8) else { continue }
             let pair = text.split(separator: "=", maxSplits: 1)
             guard pair.count == 2 else { continue }
             let value = pair[1].trimmingCharacters(in: .whitespacesAndNewlines)

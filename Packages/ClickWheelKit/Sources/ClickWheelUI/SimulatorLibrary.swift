@@ -14,7 +14,8 @@ enum SimulatorLibrary {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         guard !empty else { return }
         let library = MusicLibrary(root: root)
-        for id in 1...6 {
+        let favorites = ProcessInfo.processInfo.arguments.contains("-LongFavorites")
+        for id in 1...(favorites ? 16 : 6) {
             let demo = DemoTrack(MenuItem(id: id))
             let url = root.deletingLastPathComponent().appending(path: "WheelFixture-\(id).wav")
             defer { try? FileManager.default.removeItem(at: url) }
@@ -49,15 +50,28 @@ enum SimulatorLibrary {
                 try await library.attachLyrics(file, id: track.id)
             }
             let fixture = Track(id: track.id, filename: track.filename, title: long ? "До самого последнего маяка" : demo.title, artist: demo.artist,
-                                album: long ? "Между берегами и островами" : ["Волны", "Атлас", "Сады", "Город", "Июль", "Снег"][id - 1],
+                                album: long ? "Между берегами и островами" : ["Волны", "Атлас", "Сады", "Город", "Июль", "Снег"][(id - 1) % 6],
                                 duration: track.duration, added: track.added, metadataVersion: 2)
             try JSONEncoder().encode(fixture).write(to: folder.appending(path: "track.json"))
             for small in [true, false] {
                 let name = small ? "thumb.jpg" : "cover.jpg"
-                if let path = Bundle.module.url(forResource: "Album\(id - 1)" + (small ? "Small" : ""), withExtension: "jpg") {
+                if let path = Bundle.module.url(forResource: "Album\((id - 1) % 6)" + (small ? "Small" : ""), withExtension: "jpg") {
                     try FileManager.default.copyItem(at: path, to: folder.appending(path: name))
                 }
             }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-Shelf") {
+            let ids = try await library.read().map(\.id)
+            var settings = LibrarySettings()
+            settings.modern = true
+            if favorites { settings.favorites = Set(ids) }
+            settings.lists = [
+                .init(name: "Ночной маршрут", songs: ids),
+                .init(name: "Утро у моря", songs: Array(ids.prefix(1))),
+                .init(name: "Между городами", songs: Array(ids.suffix(3))),
+                .init(name: "В наушниках", songs: Array(ids.prefix(2)))
+            ]
+            try settings.write(to: root)
         }
     }
 }

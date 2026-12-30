@@ -9,6 +9,14 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     private(set) var playing = false
     private(set) var position = 0.0
     var error: String?
+    var onStarted: ((String) -> Void)?
+    @ObservationIgnored private var pendingStart = false
+    var gainMode = GainMode(rawValue: UserDefaults.standard.string(forKey: "gainMode") ?? "") ?? .off {
+        didSet {
+            UserDefaults.standard.set(gainMode.rawValue, forKey: "gainMode")
+            Task { await session.updateGain(gainMode) }
+        }
+    }
     var onSeek: (() -> Void)?
     var onCheckpoint: (() -> Void)?
     var onAdvance: ((Int, Bool) -> Void)?
@@ -29,6 +37,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     }
 
     func start(_ track: Track, root: URL, restoring seconds: Double? = nil) {
+        pendingStart = true
         file = track.file(in: root)
         activeID = nil
         playing = false
@@ -67,7 +76,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     func play() {
         guard let file, !playing else { return }
         if !registered { registerControls() }
-        if position >= duration { position = 0 }
+        if position >= duration { position = 0; pendingStart = true }
         playing = true
         clockAnchor = nil
         revision += 1
@@ -80,6 +89,10 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
                 guard revision == request, let id else { return }
                 activeID = id
                 clockAnchor = ProcessInfo.processInfo.systemUptime
+                if pendingStart, let current {
+                    pendingStart = false
+                    onStarted?(current.id)
+                }
                 if sequence != seekSequence { seek(position) }
                 publish()
             } catch {
@@ -103,22 +116,33 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         onCheckpoint?()
     }
 
-    func seek(_ seconds: Double) {
+    func seek(_ seconds: Double, continuous: Bool = false) {
         guard current != nil, seconds.isFinite else { return }
         position = min(max(seconds, 0), max(0, duration - 0.01))
         seekSequence += 1
         onSeek?()
         if activeID != nil {
-            clockAnchor = ProcessInfo.processInfo.systemUptime
+            clockAnchor = nil
             let request = revision, time = position, sequence = seekSequence
-            Task { await session.seek(time, revision: request, sequence: sequence) }
+            Task {
+                let actual = await session.seek(time, revision: request, sequence: sequence, continuous: continuous)
+                guard request == revision, sequence == seekSequence, playing else { return }
+                guard let actual else {
+                    pause()
+                    play()
+                    return
+                }
+                position = actual
+                clockAnchor = ProcessInfo.processInfo.systemUptime
+                publish()
+            }
         }
         publish()
     }
 
     // Reconcile the display clock with the decoder after backgrounding or route changes.
     func synchronize() async {
-        guard activeID != nil else { return }
+        guard activeID != nil, clockAnchor != nil else { return }
         let request = revision, sequence = seekSequence
         guard let time = await session.time(revision: request),
               revision == request, sequence == seekSequence, playing else { return }

@@ -17,7 +17,7 @@ struct ItemDetailView: View {
                         .containerRelativeFrame(.horizontal) { width, _ in min(133, width * 0.29) }
                         .id(track.id)
                         .transition(.opacity)
-                        .animation(reduced ? nil : .easeOut(duration: 0.2), value: track.id)
+                        .animation(KlangMotion.content, value: track.id)
                         .shadow(color: .black.opacity(0.20), radius: 8, y: 5)
                 }
                 ViewThatFits(in: .vertical) {
@@ -26,20 +26,16 @@ struct ItemDetailView: View {
                     }
                     metadata(wrap: false)
                 }
+                .id(track.id).transition(.opacity)
+                .animation(KlangMotion.content, value: track.id)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button { model.present(.lyrics) } label: {
-                    Image(systemName: "quote.bubble").font(.title3).frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Текст песни")
-                .accessibilityIdentifier("lyrics")
             }
             .frame(maxHeight: .infinity)
             Playhead(playback: model.playback)
             HStack(spacing: 8) {
                 Button { model.perform(.shuffle) } label: {
                     Image(systemName: "shuffle").frame(width: 30, height: 30)
-                        .foregroundStyle(model.settings.shuffle ? Color.blue : .primary)
+                        .foregroundStyle(model.settings.shuffle ? Color.primary : .secondary)
                 }.accessibilityLabel("Перемешать").accessibilityValue(model.settings.shuffle ? "Вкл." : "Выкл.")
                     .accessibilityIdentifier("shuffle")
                 Spacer(minLength: 0)
@@ -52,11 +48,13 @@ struct ItemDetailView: View {
                 Button { model.perform(.loop) } label: {
                     Image(systemName: model.settings.loop == .one ? "repeat.1" : "repeat")
                         .frame(width: 30, height: 30)
-                        .foregroundStyle(model.settings.loop == .off ? Color.primary : .blue)
+                        .foregroundStyle(model.settings.loop == .off ? Color.secondary : .primary)
                 }.accessibilityLabel("Повтор").accessibilityValue(model.settings.loop.rawValue)
                     .accessibilityIdentifier("repeat")
             }
             .buttonStyle(.glass)
+            .animation(KlangMotion.feedback, value: model.settings.shuffle)
+            .animation(KlangMotion.feedback, value: model.settings.loop)
             .buttonBorderShape(.circle)
         }
         .padding(.horizontal, 18)
@@ -85,7 +83,9 @@ struct ItemDetailView: View {
 
     private func transport(_ title: String, _ symbol: String, _ action: ClickWheelCore.WheelAction) -> some View {
         Button { model.apply(action) } label: {
-            Image(systemName: symbol).frame(width: 32, height: 32)
+            Image(systemName: symbol)
+                .contentTransition(reduced ? .opacity : .symbolEffect(.replace))
+                .animation(KlangMotion.feedback, value: symbol).frame(width: 32, height: 32)
         }
         .accessibilityLabel(title)
     }

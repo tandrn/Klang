@@ -5,7 +5,7 @@ struct CoverCarousel: View {
     let model: PrototypeModel
     var albums: [AlbumIndex.Album]?
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.24))) private var drag: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: .smooth(duration: 0.32))) private var drag: CGFloat = 0
 
     private var selected: Int { albums == nil ? model.state.selection : model.cursor }
     private var count: Int { albums?.count ?? model.tracks.count }
@@ -38,7 +38,7 @@ struct CoverCarousel: View {
                             let travel = value.predictedEndTranslation.width
                             if abs(travel) > 25 { model.apply(.scroll(travel < 0 ? 1 : -1)) }
                         })
-                    .animation(reduced ? nil : .snappy(duration: 0.24), value: selected)
+                    .animation(reduced ? nil : .smooth(duration: 0.32), value: selected)
                 }
                 VStack(spacing: 3) {
                     MarqueeText(albums == nil ? item.title : item.albumTitle).font(.headline)
@@ -51,7 +51,7 @@ struct CoverCarousel: View {
                 .accessibilityElement(children: .combine)
                 .id(item.id)
                 .transition(.opacity)
-                .animation(reduced ? nil : .easeOut(duration: 0.16), value: item.id)
+                .animation(KlangMotion.feedback, value: item.id)
             }
             .padding(.bottom, 18)
         } else {

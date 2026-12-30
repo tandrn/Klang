@@ -76,9 +76,12 @@ struct QueueView: View {
                     .padding(.trailing, 10)
                     .scrollContentBackground(.hidden)
                     .environment(\.editMode, .constant(.active))
-                    .animation(reduced ? nil : .snappy(duration: 0.18), value: ids)
-                    .onChange(of: model.cursor, initial: true) { _, value in
-                        if ids.indices.contains(value) { reader.scrollTo(ids[value]) }
+                    .animation(reduced ? KlangMotion.fade : KlangMotion.content, value: ids.count)
+                    .onChange(of: model.cursor, initial: true) { old, value in
+                        guard ids.indices.contains(value) else { return }
+                        withAnimation(reduced || old == value ? nil : KlangMotion.feedback) {
+                            reader.scrollTo(ids[value])
+                        }
                     }
                     .onChange(of: ids.first) { _, first in
                         if model.cursor == 0, let first { reader.scrollTo(first, anchor: .top) }
@@ -109,6 +112,7 @@ struct QueueView: View {
             .foregroundStyle(selected ? Color.white : .primary)
             .background(selected ? WheelPalette(scheme).accent : Color.clear, in: .rect(cornerRadius: 12))
             .contentShape(Rectangle())
+            .animation(KlangMotion.fade, value: selected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(song.title + " · " + song.artist)

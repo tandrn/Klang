@@ -9,6 +9,352 @@ final class WheelInteractionTests: XCTestCase {
         add(attachment)
     }
 
+    func testAudioOptions() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        app.buttons["Действия с песней"].firstMatch.tap()
+        app.buttons["Файлы песни"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Перечитать теги"].firstMatch.waitForExistence(timeout: 4))
+        capture("SoundDetails", app)
+        app.terminate()
+        app.launch()
+        app.buttons["modernSettings"].tap()
+        XCTAssertTrue(app.switches["albumColors"].waitForExistence(timeout: 4))
+        capture("AudioOptions", app)
+        app.buttons["scanLyrics"].firstMatch.tap()
+        capture("AudioOptions", app)
+    }
+
+    func testListening() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 10))
+        app.buttons["song-0"].tap()
+        app.buttons["miniQueue"].tap()
+        XCTAssertTrue(app.buttons["sleepTimer"].firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        capture("ModernQueue", app)
+        app.buttons["sleepTimer"].firstMatch.tap()
+        capture("Timer", app)
+        app.buttons["До конца песни"].firstMatch.tap()
+        app.buttons["Закрыть"].firstMatch.tap()
+        app.buttons["history"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["catalogSong-0"].waitForExistence(timeout: 4))
+        capture("History", app)
+        app.tabBars.buttons["Плейлисты"].firstMatch.tap()
+        app.buttons["smart-calendar.badge.plus"].firstMatch.tap()
+        capture("Smart", app)
+    }
+
+    func testFavoritesClearance() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf", "-LongFavorites"]
+        app.launch()
+        XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 12))
+        app.buttons["song-0"].tap()
+        let mini = app.buttons["miniPlayer"]
+        for title in ["Избранное", "Медиатека", "Поиск"] {
+            app.tabBars.buttons[title].firstMatch.tap()
+            let point = app.collectionViews.firstMatch
+            point.swipeUp(velocity: .fast)
+            let last = app.buttons["song-15"]
+            XCTAssertTrue(last.waitForExistence(timeout: 3))
+            capture("FavoritesBottom" + title, app)
+            XCTAssertLessThan(last.frame.maxY, mini.frame.minY)
+            if title == "Избранное" {
+                last.tap()
+                XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 3))
+                app.buttons["minimize"].tap()
+                XCTAssertTrue(mini.label.contains("Платформа"))
+            }
+        }
+    }
+
+    func testLyricsReturn() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf", "-Lyrics"]
+        app.launch()
+        app.buttons["song-0"].tap()
+        let mini = app.buttons["miniPlayer"]
+        XCTAssertTrue(mini.waitForExistence(timeout: 4))
+        mini.coordinate(withNormalizedOffset: .init(dx: 0.25, dy: 0.5)).tap()
+        for expanded in [false, true] {
+            let lyrics = app.buttons["lyrics"]
+            XCTAssertTrue(lyrics.waitForExistence(timeout: 4))
+            lyrics.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertTrue(app.buttons["Первая строка"].waitForExistence(timeout: 4))
+            if expanded { app.buttons["expandLyrics"].tap() }
+            app.buttons["Закрыть"].tap()
+            XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 3))
+            XCTAssertFalse(app.buttons["Закрыть"].exists)
+        }
+    }
+
+    func testMiniGestures() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        app.tabBars.buttons["Плейлисты"].firstMatch.tap()
+        app.buttons["playlistLink"].firstMatch.tap()
+        app.buttons["catalogSong-0"].tap()
+        let mini = app.buttons["miniPlayer"]
+        XCTAssertTrue(mini.waitForExistence(timeout: 4))
+        app.buttons["catalogSong-2"].swipeUp()
+        capture("PlaylistBottom", app)
+        XCTAssertLessThan(app.buttons["catalogSong-5"].frame.maxY, mini.frame.minY)
+        mini.swipeLeft()
+        XCTAssertTrue(mini.label.contains("Перевал"), mini.label)
+        mini.swipeRight()
+        XCTAssertTrue(mini.label.contains("Прилив"), mini.label)
+        mini.swipeUp()
+        XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 3))
+        app.buttons["lyrics"].tap()
+        app.buttons["Закрыть"].tap()
+        app.buttons["minimize"].tap()
+        app.tabBars.buttons["Альбомы"].tap()
+        app.buttons["albumTile"].firstMatch.swipeUp()
+        capture("AlbumBottom", app)
+        let tiles = app.buttons.matching(identifier: "albumTile")
+        XCTAssertLessThan(tiles.element(boundBy: tiles.count - 1).frame.maxY, mini.frame.minY)
+        app.tabBars.buttons["Медиатека"].tap()
+        app.buttons["sortDirection"].tap()
+        capture("Sorting", app)
+        app.buttons["miniToggle"].tap()
+        mini.swipeDown()
+        XCTAssertTrue(mini.waitForNonExistence(timeout: 3))
+        app.buttons["song-0"].tap()
+        XCTAssertTrue(mini.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["sortMenu"].isHittable)
+        XCTAssertTrue(mini.label.contains("Тишина"))
+        app.buttons["sortMenu"].tap()
+        app.buttons["Случайный порядок"].tap()
+        app.buttons["sortAgain"].tap()
+        capture("RandomOrder", app)
+        app.buttons["sortMenu"].tap()
+        app.buttons["Порядок импорта"].tap()
+        XCTAssertTrue(app.buttons["song-0"].label.contains("Прилив"))
+        app.buttons["song-0"].tap()
+        XCTAssertTrue(mini.label.contains("Прилив"))
+        XCTAssertTrue(app.buttons["sortMenu"].isHittable)
+        capture("LibraryInline", app)
+        mini.tap()
+        XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 3))
+    }
+
+    func testShelf() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Плейлисты"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Плейлисты"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["playlistLink"].firstMatch.waitForExistence(timeout: 4))
+        capture("Shelf", app)
+        app.buttons["playlistLink"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["catalogSong-0"].waitForExistence(timeout: 4))
+        app.buttons["catalogSong-0"].tap()
+        XCTAssertTrue(app.buttons["miniQueue"].waitForExistence(timeout: 3))
+        capture("PlaylistDetail", app)
+        app.buttons["catalogSong-1"].swipeLeft()
+        app.buttons["Убрать из плейлиста"].firstMatch.tap()
+        app.buttons["addSongs"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        capture("AddTracks", app)
+        field.tap()
+        field.typeText("Перевал")
+        let add = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'pick-'")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 3))
+        add.tap()
+        capture("PickedTracks", app)
+        app.buttons["applySongs"].tap()
+        app.buttons["playlistMenu"].tap()
+        app.buttons["Изменить порядок"].tap()
+        XCTAssertTrue(app.buttons["Готово"].waitForExistence(timeout: 3))
+        capture("Reorder", app)
+        let first = app.buttons["Reorder Прилив"]
+        let second = app.buttons["Reorder Полдень"]
+        XCTAssertLessThan(first.frame.midY, second.frame.midY)
+        let origin = first.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        let destination = second.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 1.4))
+        origin.press(forDuration: 0.6, thenDragTo: destination, withVelocity: .slow, thenHoldForDuration: 0.65)
+        XCTAssertLessThan(second.frame.midY, first.frame.midY)
+        capture("MovedSong", app)
+        app.buttons["Готово"].tap()
+        app.buttons["miniQueue"].tap()
+        capture("ModernQueue", app)
+        app.buttons["queueAdd"].tap()
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("Перевал")
+        app.buttons["queueCandidate"].firstMatch.tap()
+        app.buttons["Закрыть"].tap()
+        app.tabBars.buttons["Альбомы"].tap()
+        XCTAssertTrue(app.buttons["albumTile"].firstMatch.waitForExistence(timeout: 4))
+        app.tabBars.buttons["Медиатека"].tap()
+        app.buttons["importMenu"].tap()
+        app.buttons["Автоимпорт"].tap()
+        XCTAssertTrue(app.buttons["Выбрать папку"].waitForExistence(timeout: 3))
+        capture("AutoImport", app)
+    }
+
+    func testModernCatalog() async throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-LongLabels"]
+        app.launch()
+        XCTAssertTrue(app.buttons["activeCover"].waitForExistence(timeout: 10))
+        app.buttons["activeCover"].tap()
+        app.buttons["libraryMenu"].tap()
+        app.buttons["Настройки"].tap()
+        app.buttons["Интерфейс"].tap()
+        app.buttons["Modern"].tap()
+        XCTAssertTrue(app.buttons["playerAlbum"].waitForExistence(timeout: 5))
+        app.buttons["playerAlbum"].tap()
+        XCTAssertTrue(app.staticTexts["albumHeading"].waitForExistence(timeout: 5))
+        app.buttons["catalogSong-0"].tap()
+        XCTAssertTrue(app.staticTexts["albumHeading"].waitForExistence(timeout: 3))
+        capture("AlbumPage", app)
+        XCTAssertTrue(app.buttons["miniPlayer"].exists)
+        XCTAssertTrue(app.buttons["albumArtist"].isHittable)
+        app.buttons["albumArtist"].tap()
+        XCTAssertTrue(app.staticTexts["artistHeading"].waitForExistence(timeout: 5))
+        capture("ArtistPage", app)
+        app.buttons["playCollection"].tap()
+        XCTAssertTrue(app.buttons["playerArtist"].waitForExistence(timeout: 5))
+        app.buttons["playerArtist"].tap()
+        XCTAssertTrue(app.staticTexts["artistHeading"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Поиск"].tap()
+        XCTAssertTrue(app.buttons["importMenu"].waitForExistence(timeout: 4))
+        app.buttons["importMenu"].tap()
+        app.buttons["По ссылке"].tap()
+        XCTAssertTrue(app.buttons["Загрузить"].waitForExistence(timeout: 4))
+        capture("DownloadPanel", app)
+        app.buttons["Готово"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Альбомы"].waitForExistence(timeout: 4))
+        app.tabBars.buttons["Альбомы"].tap()
+        XCTAssertTrue(app.buttons["albumTile"].firstMatch.waitForExistence(timeout: 4))
+        capture("GridAlbums", app)
+        app.tabBars.buttons["Поиск"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Мята")
+        app.buttons["searchAlbum"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["albumHeading"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Мята"].waitForExistence(timeout: 4))
+        app.buttons["Мята"].tap()
+        XCTAssertTrue(app.staticTexts["artistHeading"].waitForExistence(timeout: 5))
+        app.buttons["catalogSong-0"].tap()
+        XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["trackTitle"].label, "Полдень")
+    }
+
+    func testModernSwitch() async throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Lyrics"]
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(app.buttons["activeCover"].waitForExistence(timeout: 10))
+        app.buttons["activeCover"].tap()
+        app.buttons["toggle"].tap()
+        app.buttons["libraryMenu"].tap()
+        app.buttons["Настройки"].tap()
+        app.buttons["Интерфейс"].tap()
+        capture("StyleSettings", app)
+        app.buttons["Modern"].tap()
+        XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.descendants(matching: .any)["wheel"].exists)
+        capture("ModernPlayer", app)
+        app.buttons["modernActions"].tap()
+        let colors = app.switches["albumColors"]
+        XCTAssertTrue(colors.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Назад"].exists)
+        capture("SongSheet", app)
+        colors.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(colors.value as? String, "1")
+        XCTAssertFalse(app.buttons["Закрыть"].exists)
+        let grip = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.405))
+        grip.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.96)))
+        XCTAssertTrue(colors.waitForNonExistence(timeout: 4))
+        capture("AlbumTone", app)
+        app.buttons["lyrics"].tap()
+        XCTAssertTrue(app.buttons["Первая строка"].waitForExistence(timeout: 4))
+        app.buttons["Закрыть"].tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        try await Task.sleep(for: .milliseconds(850))
+        capture("WideModern", app)
+        let cover = app.descendants(matching: .any)["modernCover"]
+        XCTAssertGreaterThan(cover.frame.width, 120)
+        cover.swipeLeft()
+        XCTAssertTrue(app.staticTexts["trackTitle"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts["trackTitle"].label, "Перевал")
+        XCUIDevice.shared.orientation = .portrait
+        try await Task.sleep(for: .milliseconds(850))
+        app.buttons["minimize"].tap()
+        XCTAssertTrue(app.buttons["miniPlayer"].waitForExistence(timeout: 4))
+        capture("ModernLibrary", app)
+        app.buttons["miniPlayer"].tap()
+        XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 4))
+        app.descendants(matching: .any)["modernCover"].swipeDown()
+        XCTAssertTrue(app.buttons["miniPlayer"].waitForExistence(timeout: 4))
+        app.tabBars.buttons["Поиск"].tap()
+        capture("ModernSearch", app)
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("Мята")
+        capture("Search", app)
+        XCTAssertTrue(app.buttons["Мята"].exists)
+        XCTAssertTrue(app.buttons["song-0"].exists)
+        XCTAssertFalse(app.buttons["song-1"].exists)
+        app.buttons["song-0"].tap()
+        XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 4))
+        app.terminate()
+        app.launchArguments += ["-Resume"]
+        app.launch()
+        XCTAssertTrue(app.buttons["minimize"].waitForExistence(timeout: 8))
+        app.buttons["minimize"].tap()
+        app.buttons["modernSettings"].tap()
+        XCTAssertTrue(app.switches["albumColors"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Назад"].exists)
+        capture("ModernSettings", app)
+        app.buttons["Интерфейс"].tap()
+        app.buttons["Classic"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["wheel"].waitForExistence(timeout: 4))
+    }
+
     func testEmptyAndFiles() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")
@@ -140,7 +486,7 @@ final class WheelInteractionTests: XCTestCase {
         capture("Wrapped", app)
         app.buttons["layout"].tap()
         app.buttons["libraryMenu"].tap()
-        app.buttons["Вид и импорт"].tap()
+        app.buttons["Настройки"].tap()
         app.buttons["Бегущая строка"].tap()
         XCTAssertTrue(app.buttons["Переносить названия"].exists)
         app.buttons["Закрыть"].tap()
@@ -441,6 +787,8 @@ final class WheelInteractionTests: XCTestCase {
         top.tap()
         app.buttons["libraryMenu"].tap()
         app.buttons["Плейлисты"].tap()
+        XCTAssertTrue(app.buttons["а"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Закрыть"].exists)
         capture("Playlists", app)
         app.buttons["а"].tap()
         XCTAssertEqual(wheel.value as? String, "Прилив")

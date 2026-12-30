@@ -6,7 +6,7 @@ struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.tintColor = .label
-        picker.activeTintColor = .systemBlue
+        picker.activeTintColor = .secondaryLabel
         return picker
     }
 

@@ -2,6 +2,7 @@
 import Foundation
 
 enum LibraryPanel: Hashable {
+    case appearance
     case queue, nextSong, catalog, playback, more, lyrics, details(String)
     case artists, albums(String?)
     case home, playlists, track(String), assign(String), manage(UUID), pick(UUID)
@@ -14,10 +15,11 @@ enum LibraryPanel: Hashable {
 
 struct LibraryChoice {
     enum Action {
+        case setModern(Bool), palette
         case playNext(String)
         case show(LibraryPanel), filter(CollectionFilter), favorite(String), membership(UUID, String)
         case shuffle, loop, remove(String), removeList(UUID), chooseCover(String), refresh(String)
-        case back, importFiles, layout, current, wrapping, importLyrics(String)
+        case back, portraits, download, importFiles, layout, current, wrapping, importLyrics(String)
     }
     let text: String
     let icon: String
@@ -83,7 +85,8 @@ extension PrototypeModel {
         switch panel {
         case .catalog: "Музыка"
         case .playback: "Воспроизведение"
-        case .more: "Вид и импорт"
+        case .more: "Настройки"
+        case .appearance: "Интерфейс"
         case .details: "Файлы песни"
         case .lyrics: "Текст песни"
         case .queue: movingSong == nil ? "Далее" : "Перемещение"
@@ -107,9 +110,11 @@ extension PrototypeModel {
 
     var collectionTitle: String {
         switch filter {
+        case .artist(let name): name
         case .album: tracks.first?.albumTitle ?? "Альбом"
         case .all: "Медиатека"
         case .favorites: "Избранное"
+        case .snapshot: "Подборка"
         case .playlist(let id): listName(id)
         case .search(let query): "«\(query)»"
         }
@@ -137,7 +142,7 @@ extension PrototypeModel {
                 .init("Плейлисты", "music.note.square.stack", .show(.playlists))
             ]
             rows.append(.init("Воспроизведение", "play.circle", .show(.playback)))
-            rows.append(.init("Вид и импорт", "slider.horizontal.3", .show(.more)))
+            rows.append(.init("Настройки", "gearshape", .show(.more)))
             if case .playlist(let id) = filter { rows.append(.init("Добавить песни", "plus", .show(.pick(id)))) }
             if case .playlist(let id) = filter { rows.append(.init("Изменить плейлист", "pencil", .show(.manage(id)))) }
             return rows
@@ -149,10 +154,17 @@ extension PrototypeModel {
                          .init("Текст песни", "quote.bubble", .show(.lyrics))]
             }
             return rows + [mix, loop]
+        case .appearance:
+            return [.init("Classic", modern ? "circle" : "checkmark.circle.fill", .setModern(false)),
+                    .init("Modern", modern ? "checkmark.circle.fill" : "circle", .setModern(true))]
         case .more:
-            return [.init(listMode ? "Карусель" : "Список", "rectangle.stack", .layout),
+            let style = LibraryChoice("Интерфейс", "rectangle.2.swap", .show(.appearance))
+            let files = LibraryChoice("Импорт из «Файлов»", "plus", .importFiles)
+            let link = LibraryChoice("По ссылке", "arrow.down.circle", .download)
+            if modern { return [style, paletteChoice, .init("Фото из Википедии", "person.crop.circle", .portraits), files, link] }
+            return [style, .init(listMode ? "Карусель" : "Список", "rectangle.stack", .layout),
                     .init(settings.compactTitles == true ? "Переносить названия" : "Бегущая строка", "textformat", .wrapping),
-                    .init("Импорт из «Файлов»", "plus", .importFiles)]
+                    files, link]
         case .details(let id):
             return [.init("Выбрать обложку", "photo", .chooseCover(id)),
                     .init("Загрузить LRC или TTML", "quote.bubble", .importLyrics(id)),
@@ -179,6 +191,8 @@ extension PrototypeModel {
             ]
             if let current = playback.current {
                 if current.id == id {
+                    if modern { rows.insert(paletteChoice, at: 2) }
+                    rows.append(.init("Настройки", "gearshape", .show(.more)))
                     rows.insert(.init("Текст песни", "quote.bubble", .show(.lyrics)), at: 2)
                     rows.insert(.init("Воспроизведение", "play.circle", .show(.playback)), at: 3)
                 }
@@ -209,6 +223,10 @@ extension PrototypeModel {
     }
 
     func present(_ next: LibraryPanel?) {
+        if modern, case .pick(let id) = next {
+            pickingSongs = settings.lists.first { $0.id == id }
+            return
+        }
         if next == .lyrics { lyricsExpanded = false; browsingLyrics = false }
         movingSong = nil
         if let old = panel, next != nil { history.append((old, cursor)) }
@@ -240,7 +258,11 @@ extension PrototypeModel {
             let list = LibrarySettings.Playlist(name: value, songs: track.map { [$0] } ?? [])
             settings.lists.append(list)
             save()
-            if track == nil { browse(.playlist(list.id)) } else { present(nil) }
+            if track == nil && modern {
+                present(nil)
+                catalogTab = .playlists
+                catalogPaths[.playlists] = [.playlist(list.id)]
+            } else if track == nil { browse(.playlist(list.id)) } else { present(nil) }
         case .rename(let id):
             guard !value.isEmpty, let i = settings.lists.firstIndex(where: { $0.id == id }) else { return }
             settings.lists[i].name = value
@@ -249,8 +271,37 @@ extension PrototypeModel {
         }
     }
 
+    private var paletteChoice: LibraryChoice {
+        .init("Цвета обложки", "paintpalette", .palette)
+    }
+
+    var compactMenu: Bool {
+        guard modern else { return false }
+        switch panel {
+        case .track, .appearance, .more, .details, .playback, .deleteTrack, .deleteList, .manage: return true
+        default: return false
+        }
+    }
+
+    var modernBase: Bool { modern && (panel == nil || compactMenu || panel == .queue) }
+    var modern: Bool { settings.modern == true }
+
     func perform(_ action: LibraryChoice.Action) {
         switch action {
+        case .portraits:
+            settings.onlinePortraits = settings.onlinePortraits == false
+            save()
+        case .palette:
+            settings.albumColors = settings.albumColors != true
+            save()
+        case .setModern(let enabled):
+            cancel()
+            catalogTab = nil
+            catalogPaths.removeAll()
+            settings.modern = enabled
+            if settings.librarySort != nil { rebuild() }
+            save()
+            present(nil)
         case .playNext(let id):
             guard let current = playback.current, current.id != id, lookup[id] != nil else { return }
             queue.playNext(id, after: current.id)
@@ -288,10 +339,21 @@ extension PrototypeModel {
             rebuild()
             if panel != .pick(list) { present(nil) }
         case .removeList(let id):
+            let cover = settings.lists.first { $0.id == id }?.coverKey
             settings.lists.removeAll { $0.id == id }
+            if let cover { Task { await library.discardPlaylistCover(cover) } }
             if queue.source == .playlist(id) { queue.source = .all }
             save()
-            browse(.all)
+            if modern {
+                present(nil)
+                for tab in Array(catalogPaths.keys) {
+                    if let path = catalogPaths[tab], let index = path.firstIndex(of: .playlist(id)) {
+                        catalogPaths[tab] = Array(path.prefix(index))
+                    }
+                }
+                if filter == .playlist(id) { filter = .all }
+                rebuild()
+            } else { browse(.all) }
         case .remove(let id):
             present(nil)
             Task { await delete(id) }
@@ -302,6 +364,9 @@ extension PrototypeModel {
         case .refresh(let id):
             present(nil)
             Task { await refresh(id, image: nil) }
+        case .download:
+            present(nil)
+            download.presented = true
         case .importFiles:
             present(nil)
             if !importing { coverTarget = nil; filePicker = true }

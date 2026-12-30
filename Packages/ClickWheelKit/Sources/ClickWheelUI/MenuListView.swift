@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MenuListView: View {
     let model: PrototypeModel
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         ScrollViewReader { reader in
@@ -31,8 +32,10 @@ struct MenuListView: View {
                     }
                 }
             }
-            .onChange(of: model.state.selection, initial: true) { _, value in
-                reader.scrollTo(value, anchor: .center)
+            .onChange(of: model.state.selection, initial: true) { old, value in
+                withAnimation(reduced || old == value ? nil : KlangMotion.feedback) {
+                    reader.scrollTo(value, anchor: .center)
+                }
             }
         }
     }

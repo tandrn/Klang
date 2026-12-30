@@ -5,8 +5,10 @@ struct Playhead: View {
     let playback: Playback
     @State private var draft: Double?
 
+    @Environment(\.playbackMotionActive) private var motionActive
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: playback.playing ? 0.25 : 3600)) { context in
+        TimelineView(.periodic(from: .now, by: motionActive && playback.playing ? 0.25 : 3600)) { context in
             let time = draft ?? playback.elapsed
             let duration = max(0.01, playback.duration)
             VStack(spacing: 0) {
@@ -32,7 +34,7 @@ struct Playhead: View {
                 .foregroundStyle(.primary.opacity(0.8))
             }
             .task(id: Int(context.date.timeIntervalSinceReferenceDate / 2)) {
-                if draft == nil { await playback.synchronize() }
+                if motionActive && draft == nil { await playback.synchronize() }
             }
         }
         .onChange(of: playback.current?.id) { draft = nil }

@@ -83,6 +83,12 @@ actor MusicLibrary {
         try result?.get()
     }
 
+    func writePlaylistCover(_ data: Data, key: UUID) throws {
+        let folder = root.appending(path: ".playlists").appending(path: key.uuidString)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard saveArtwork(data, in: folder) else { throw CocoaError(.fileReadCorruptFile) }
+    }
+
     private func saveArtwork(_ data: Data, in folder: URL) -> Bool {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
         for (name, size) in [("cover.jpg", 800), ("thumb.jpg", 160)] {
@@ -124,6 +130,36 @@ actor MusicLibrary {
         return updated
     }
 
+    private func portraitURL(_ name: String) -> URL {
+        let key = SHA256.hash(data: Data(name.lowercased().precomposedStringWithCanonicalMapping.utf8))
+            .map { String(format: "%02x", $0) }.joined()
+        return root.appending(path: ".artists").appending(path: key + ".jpg")
+    }
+
+    func portrait(_ name: String) -> Data? {
+        try? Data(contentsOf: portraitURL(name))
+    }
+
+    func portraitCredit(_ name: String) -> URL? {
+        guard let text = try? String(contentsOf: portraitURL(name).appendingPathExtension("source"), encoding: .utf8),
+              let url = URL(string: text), url.host == "commons.wikimedia.org" else { return nil }
+        return url
+    }
+
+    func storePortrait(_ data: Data, artist: String, credit: URL? = nil) throws {
+        let destination = portraitURL(artist)
+        if credit != nil && files.fileExists(atPath: destination.path) { return }
+        let staging = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: staging) }
+        guard saveArtwork(data, in: staging) else { throw CocoaError(.fileReadCorruptFile) }
+        try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let source = destination.appendingPathExtension("source")
+        if let credit { try credit.absoluteString.write(to: source, atomically: true, encoding: .utf8) }
+        else { try? files.removeItem(at: source) }
+        try Data(contentsOf: staging.appending(path: "cover.jpg")).write(to: destination, options: .atomic)
+    }
+
     func assignArtwork(_ url: URL, to track: Track) throws {
         let staging = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try files.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -147,8 +183,17 @@ actor MusicLibrary {
         let folder = root.appending(path: id)
         if let data = try? Data(contentsOf: folder.appending(path: "lyrics.json")),
            let lines = try? JSONDecoder().decode([TimedLine].self, from: data) { return lines }
-        guard let data = try? Data(contentsOf: folder.appending(path: "lyrics.lrc")) else { return [] }
-        return TimedLine.parse(data)
+        if let data = try? Data(contentsOf: folder.appending(path: "lyrics.lrc")) {
+            let lines = TimedLine.parse(data)
+            if !lines.isEmpty { return lines }
+        }
+        if let data = try? Data(contentsOf: folder.appending(path: "embedded.json")),
+           let lines = try? JSONDecoder().decode([TimedLine].self, from: data) { return lines }
+        guard let data = try? Data(contentsOf: folder.appending(path: "track.json")),
+              let track = try? JSONDecoder().decode(Track.self, from: data) else { return [] }
+        if let lines = try? embedded(track), !lines.isEmpty { return lines }
+        guard let cached = try? Data(contentsOf: folder.appending(path: "lrclib.json")) else { return [] }
+        return (try? JSONDecoder().decode([TimedLine].self, from: cached)) ?? []
     }
 
     @discardableResult
@@ -205,6 +250,8 @@ actor MusicLibrary {
         guard !songs.isEmpty else { throw AlbumArchive.Failure.empty }
         var result = ImportResult()
         var covers: [String: URL] = [:]
+        let portraits = archive.entries.filter { $0.isImage && $0.stem.lowercased() == "artist" }
+        var assigned = Set<String>()
         for song in songs {
             let local = temp.appending(path: UUID().uuidString)
                 .appendingPathExtension((song.name as NSString).pathExtension)
@@ -227,6 +274,21 @@ actor MusicLibrary {
                 let imported = try await ingest(local, name: song.stem, album: album, picture: picture)
                 if let track = imported.track { result.tracks.append(track) }
                 result.ids.append(imported.id)
+                if !portraits.isEmpty {
+                    let metadata = root.appending(path: imported.id).appending(path: "track.json")
+                    if let track = imported.track ?? (try? JSONDecoder().decode(Track.self, from: Data(contentsOf: metadata))),
+                       track.credit != "Неизвестный исполнитель",
+                       assigned.insert(track.credit).inserted, (!files.fileExists(atPath: portraitURL(track.credit).path) || portraitCredit(track.credit) != nil),
+                       let photo = portraits.first(where: { $0.folder == song.folder }) ??
+                            portraits.first(where: { $0.folder == (song.folder as NSString).deletingLastPathComponent }) {
+                        let output = temp.appending(path: UUID().uuidString)
+                        defer { try? files.removeItem(at: output) }
+                        do {
+                            try archive.extract(photo, to: output)
+                            try storePortrait(Data(contentsOf: output), artist: track.credit)
+                        } catch { result.errors.append(photo.name + " — ошибка фото") }
+                    }
+                }
                 let folder = root.appending(path: imported.id)
                 let existing = files.fileExists(atPath: folder.appending(path: "lyrics.json").path)
                 if existing || !files.fileExists(atPath: folder.appending(path: "lyrics.lrc").path) {

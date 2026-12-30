@@ -21,6 +21,8 @@ struct MarqueeText: View {
         let travel: CGFloat
     }
 
+    @Environment(\.playbackMotionActive) private var motionActive
+
     var body: some View {
         if active {
             ViewThatFits(in: .horizontal) {
@@ -36,12 +38,12 @@ struct MarqueeText: View {
             .lineLimit(1)
             .id(text)
         } else {
-            Text(text).lineLimit(1)
+            Text(text).lineLimit(nil).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var movingLabel: some View {
-        let distance = phase == .active ? max(0, contentWidth - viewport) : 0
+        let distance = motionActive && phase == .active ? max(0, contentWidth - viewport) : 0
         return Text(text).hidden()
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }

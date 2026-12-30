@@ -36,7 +36,7 @@ struct RecordView: View {
                 context.stroke(disc(0.19 + CGFloat(i) * 0.0083),
                                with: .color(.white.opacity(i % 8 == 0 ? 0.20 : 0.08)), lineWidth: side * 0.002)
             }
-            context.fill(disc(0.164), with: .color(Color(red: 0.99, green: 0.32, blue: 0.12)))
+            context.fill(disc(0.164), with: .color(Color(white: 0.75)))
             context.fill(disc(0.022), with: .color(.black))
         }
         .aspectRatio(1, contentMode: .fit)

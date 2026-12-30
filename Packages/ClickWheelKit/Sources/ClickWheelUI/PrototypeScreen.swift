@@ -32,11 +32,55 @@ public struct PrototypeScreen: View {
 
     public var body: some View {
         @Bindable var model = model
+        @Bindable var download = model.download
+        @Bindable var folder = model.folder
         GeometryReader { proxy in
-            layout(proxy)
+            ZStack {
+                if model.modern && model.loaded {
+                    ModernScreen(model: model, wide: proxy.size.width > proxy.size.height) {
+                        artworkBackground
+                    }
+                    .accessibilityHidden(!model.modernBase)
+                    .allowsHitTesting(model.modernBase)
+                }
+                if !model.loaded {
+                    ProgressView().accessibilityLabel("Загрузка медиатеки")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity)
+                } else if !model.modernBase {
+                    layout(proxy)
+                        .modifier(FlightOpacity(progress: model.closingLyrics ? 0 : 1, range: reduceMotion ? 0...1 : 0.32...1))
+                        .offset(y: model.closingLyrics && !reduceMotion ? 12 : 0)
+                        .allowsHitTesting(!model.closingLyrics)
+                        .transition(reduceMotion ? .opacity : .asymmetric(
+                            insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity))
+                        .zIndex(1)
+                }
+            }
+            .animation(KlangMotion.fade, value: model.loaded)
+            .animation(reduceMotion ? KlangMotion.fade : KlangMotion.lyrics, value: model.modernBase)
+            .animation(reduceMotion ? KlangMotion.fade : KlangMotion.panel, value: model.modern)
         }
         .background { WheelPalette(scheme).body.ignoresSafeArea() }
-        .ignoresSafeArea(.keyboard)
+        .tint(scheme == .dark ? .white : .black)
+        .ignoresSafeArea(.keyboard, edges: model.modern ? [] : .bottom)
+        .sheet(isPresented: Binding(get: { model.modern && model.panel == .queue }, set: { shown in
+            if !shown && model.panel == .queue { model.present(nil) }
+        })) {
+            ModernQueue(model: model).tint(scheme == .dark ? .white : .black)
+        }
+        .sheet(item: $model.pickingSongs) { list in
+            PlaylistPicker(model: model, listID: list.id)
+                .tint(scheme == .dark ? .white : .black)
+        }
+        .sheet(isPresented: $folder.presented) { FolderSheet(model: model) }
+        .sheet(isPresented: $download.presented) { DownloadSheet(model: model) }
+        .sheet(isPresented: Binding(get: { model.compactMenu }, set: { shown in
+            if !shown && model.compactMenu { model.present(nil) }
+        })) {
+            ModernMenu(model: model)
+                .tint(scheme == .dark ? .white : .black)
+        }
         .task {
             #if DEBUG && targetEnvironment(simulator)
             if !model.loaded && model.library.root == SimulatorLibrary.root && !ProcessInfo.processInfo.arguments.contains("-Resume") {
@@ -45,6 +89,7 @@ public struct PrototypeScreen: View {
             }
             #endif
             await model.load()
+            await folder.scan(model)
         }
         .task(id: model.playback.playing) {
             guard model.playback.playing else { return }
@@ -76,9 +121,19 @@ public struct PrototypeScreen: View {
             set: { if !$0 { model.notice = nil; model.playback.error = nil } })) {
             Button("Закрыть", role: .cancel) {}
         } message: { Text(model.playback.error ?? model.notice ?? "") }
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            Task {
+                while !model.loaded || model.importing || model.folder.scanning {
+                    do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                }
+                let message = await model.add([url], fromLink: true)
+                model.notice = message
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.cancel(); model.checkpoint() }
-            else { Task { await model.playback.synchronize() } }
+            else { Task { await model.playback.synchronize(); await folder.scan(model) } }
         }
         #if DEBUG
         .sheet(isPresented: $showTuning) {
@@ -95,11 +150,11 @@ public struct PrototypeScreen: View {
         let wideLyrics = wide && model.panel == .lyrics
         let expanded = model.fullLyrics
         let split = wideLyrics && !expanded
-        let edgeToEdge = expanded || wideLyrics
+        let edgeToEdge = expanded || wideLyrics || model.modern
         let side = wide ? max(0, min(size.height - 32, size.width * 0.41, 340))
                         : max(0, min(320, size.width - 88, size.height * 0.41))
         let margin: CGFloat = edgeToEdge ? 0 : wide ? 10 : 16
-        let bottom = wide ? (wideLyrics ? 6.0 : 10.0) : expanded ? 0 : side + 56
+        let bottom = edgeToEdge ? (wide ? 6.0 : 0) : wide ? 10 : side + 56
         let top: CGFloat = wide && !wideLyrics ? 10 : 6
         let inset = edgeToEdge ? proxy.safeAreaInsets : EdgeInsets()
         let motion: Animation? = reduceMotion ? nil : .smooth(duration: 0.36)
@@ -108,6 +163,20 @@ public struct PrototypeScreen: View {
             if !edgeToEdge {
                 ClickWheelView(model: model)
                     .frame(width: side, height: side)
+                    .overlay(alignment: .topTrailing) {
+                        if model.inPlayer && model.panel == nil {
+                            Button { model.present(.lyrics) } label: {
+                                Image(systemName: "quote.bubble").font(.title3).frame(width: 30, height: 30)
+                            }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .accessibilityLabel("Текст песни")
+                            .accessibilityIdentifier("lyrics")
+                            .offset(x: wide ? 0 : 20)
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(reduceMotion ? KlangMotion.fade : KlangMotion.content, value: model.panel == nil && model.inPlayer)
                     .offset(x: wide ? (size.width - side) / 2 - margin : 0,
                             y: wide ? 0 : (size.height - side) / 2 - 22)
                     .transition(.opacity)
@@ -124,13 +193,18 @@ public struct PrototypeScreen: View {
             .padding(.bottom, inset.bottom + (edgeToEdge ? bottom : 0))
             .padding(.leading, inset.leading)
             .padding(.trailing, inset.trailing)
-            .background { artworkBackground }
+            .background {
+                // In Modern the expanded player owns the backdrop throughout the dissolve.
+                if !(model.modern && model.inPlayer && model.panel == .lyrics && model.playback.current != nil) {
+                    artworkBackground
+                }
+            }
             .clipShape(.rect(cornerRadius: edgeToEdge ? 0 : 28))
             .padding(.leading, margin - inset.leading)
-            .padding(.trailing, margin - inset.trailing + (wide && !wideLyrics ? side + 22 : 0))
+            .padding(.trailing, margin - inset.trailing + (wide && !edgeToEdge ? side + 22 : 0))
             .padding(.top, edgeToEdge ? -inset.top : top)
             .padding(.bottom, edgeToEdge ? -inset.bottom : bottom)
-            .frame(maxWidth: wide || expanded ? size.width : 450)
+            .frame(maxWidth: wide || edgeToEdge ? size.width : 450)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(motion, value: wide)
@@ -140,9 +214,7 @@ public struct PrototypeScreen: View {
 
     private func display(split: Bool) -> some View {
         VStack(spacing: 0) {
-            if !model.loaded {
-                ProgressView()
-            } else if model.panel != nil {
+            if model.panel != nil {
                 LibraryPanelView(model: model, splitLyrics: split)
             } else if model.allTracks.isEmpty && model.filter == .all {
                 emptyLibrary
@@ -173,9 +245,9 @@ public struct PrototypeScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.inPlayer)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.17), value: model.panel)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.listMode)
+        .animation(reduceMotion ? KlangMotion.fade : KlangMotion.content, value: model.inPlayer)
+        .animation(reduceMotion ? KlangMotion.fade : KlangMotion.content, value: model.panel)
+        .animation(reduceMotion ? KlangMotion.fade : KlangMotion.content, value: model.listMode)
     }
 
     private var artworkBackground: some View {
@@ -186,12 +258,13 @@ public struct PrototypeScreen: View {
                 .transition(.opacity)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: id)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.42), value: model.settings.albumColors)
         .allowsHitTesting(false)
     }
 
     @ViewBuilder private var artworkLayer: some View {
-            if !opaque, (model.panel == .lyrics || (model.panel == nil && model.inPlayer)), let art = model.playback.current?.artwork(in: model.library.root, small: true) {
-                Image(uiImage: art).resizable().scaledToFill().scaleEffect(1.45).blur(radius: 42, opaque: true)
+            if !opaque, (model.panel == .lyrics || model.modern || (model.panel == nil && model.inPlayer)), let art = model.playback.current?.artwork(in: model.library.root, small: true) {
+                ArtworkWash(image: art, saturation: model.modern && model.settings.albumColors == true ? 1.35 : 0)
                     .overlay { Rectangle().fill(scheme == .dark ? Color.black.opacity(0.61) : Color.white.opacity(0.79)) }
                     .accessibilityHidden(true)
             } else {
@@ -212,10 +285,13 @@ public struct PrototypeScreen: View {
                 #endif
             if model.importing { ProgressView("Импорт…") }
             else {
+                Button("По ссылке", systemImage: "link") { model.download.presented = true }
                 Button("Добавить из «Файлов»", systemImage: "plus") { model.perform(.importFiles) }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("import")
+                Button("Настройки", systemImage: "gearshape") { model.present(.more) }
+                    .buttonStyle(.glass)
             }
         }
         .padding()

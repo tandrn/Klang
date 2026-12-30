@@ -91,6 +91,11 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(model.playback.current?.title, "One")
         model.apply(.next)
         XCTAssertEqual(model.playback.current?.title, "Two")
+        for target in [0.2, 0.7, 1.0, 1.8] { model.playback.seek(target, continuous: true) }
+        try await Task.sleep(for: .milliseconds(340))
+        await model.playback.synchronize()
+        XCTAssertGreaterThan(model.playback.elapsed, 1.8)
+        XCTAssertLessThan(model.playback.elapsed, 2.5)
         model.apply(.menu)
         XCTAssertTrue(model.playback.playing)
         XCTAssertFalse(model.inPlayer)
