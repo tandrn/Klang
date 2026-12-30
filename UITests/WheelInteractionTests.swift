@@ -107,6 +107,57 @@ final class WheelInteractionTests: XCTestCase {
         }
     }
 
+    func testInteractivePlayerTransition() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        app.buttons["song-0"].tap()
+        let mini = app.buttons["miniPlayer"]
+        let minimize = app.buttons["minimize"]
+        let cover = app.descendants(matching: .any)["modernCover"]
+        XCTAssertTrue(mini.waitForExistence(timeout: 4))
+        let title = mini.label
+        let origin = mini.frame.midY
+        XCTAssertTrue(mini.isHittable)
+        XCTAssertFalse(minimize.isHittable)
+        capture("PlayerCollapsed", app)
+
+        func drag(_ element: XCUIElement, by dy: CGFloat) {
+            let start = element.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.08, thenDragTo: start.withOffset(.init(dx: 0, dy: dy)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+
+        drag(mini, by: -48)
+        XCTAssertTrue(mini.isHittable)
+        XCTAssertFalse(minimize.isHittable)
+        XCTAssertEqual(mini.label, title)
+        drag(mini, by: -app.frame.height * 0.4)
+        XCTAssertTrue(minimize.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        XCTAssertFalse(mini.isHittable)
+        let expanded = minimize.frame
+        capture("PlayerExpanded", app)
+        drag(cover, by: 62)
+        XCTAssertTrue(minimize.wait(for: \.frame, toEqual: expanded, timeout: 2))
+        XCTAssertTrue(minimize.isHittable)
+        drag(cover, by: app.frame.height * 0.44)
+        XCTAssertTrue(mini.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        XCTAssertFalse(minimize.isHittable)
+        XCTAssertEqual(mini.frame.midY, origin, accuracy: 1)
+        XCTAssertEqual(mini.label, title)
+        mini.tap()
+        XCTAssertTrue(minimize.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        minimize.tap()
+        XCTAssertTrue(mini.waitForExistence(timeout: 3))
+        let toggle = app.buttons["miniToggle"]
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Воспроизвести")
+    }
+
     func testMiniGestures() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")

@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ModernLibrary: View {
     let model: PrototypeModel
-    @Binding var miniFrame: CGRect
 
     private var section: LibraryTab { model.libraryTab }
 
@@ -11,25 +10,25 @@ struct ModernLibrary: View {
         TabView(selection: Binding(get: { section }, set: select)) {
             Tab("Медиатека", systemImage: "music.note.house", value: LibraryTab.library) {
                 stack(.library)
-                .modifier(TabSurface(model: model, tab: .library, miniFrame: $miniFrame))
+                .modifier(TabSurface(model: model, tab: .library))
             }
             Tab("Альбомы", systemImage: "square.stack", value: LibraryTab.albums) {
                 NavigationStack(path: path(.albums)) {
                     CatalogPage(model: model, route: .albums)
                         .navigationDestination(for: CatalogRoute.self) { CatalogPage(model: model, route: $0) }
                 }
-                .modifier(TabSurface(model: model, tab: .albums, miniFrame: $miniFrame))
+                .modifier(TabSurface(model: model, tab: .albums))
             }
             Tab("Избранное", systemImage: "heart", value: LibraryTab.favorites) {
                 stack(.favorites)
-                .modifier(TabSurface(model: model, tab: .favorites, miniFrame: $miniFrame))
+                .modifier(TabSurface(model: model, tab: .favorites))
             }
             Tab("Плейлисты", systemImage: "music.note.list", value: LibraryTab.playlists) {
                 NavigationStack(path: path(.playlists)) {
                     PlaylistShelf(model: model)
                         .navigationDestination(for: CatalogRoute.self) { CatalogPage(model: model, route: $0) }
                 }
-                .modifier(TabSurface(model: model, tab: .playlists, miniFrame: $miniFrame))
+                .modifier(TabSurface(model: model, tab: .playlists))
             }
             Tab("Поиск", systemImage: "magnifyingglass", value: LibraryTab.search) {
                 NavigationStack(path: path(.search)) {
@@ -43,7 +42,7 @@ struct ModernLibrary: View {
                             }
                         }), placement: .navigationBarDrawer(displayMode: .always), prompt: "Песня, артист или альбом")
                 }
-                .modifier(TabSurface(model: model, tab: .search, miniFrame: $miniFrame))
+                .modifier(TabSurface(model: model, tab: .search))
             }
         }
     }

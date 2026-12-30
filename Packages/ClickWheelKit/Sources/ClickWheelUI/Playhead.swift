@@ -30,6 +30,8 @@ struct Playhead: View {
                     Spacer()
                     Text("−\(clock(duration - time))")
                 }
+                // A newly sampled time replaces the stale one as the panel opens.
+                .contentTransition(.identity)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.primary.opacity(0.8))
             }

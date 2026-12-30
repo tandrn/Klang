@@ -7,9 +7,12 @@ struct ModernPlayer: View {
     let track: Track
     let wide: Bool
     @Binding var coverFrame: CGRect
+    let source: CGRect
+    let progress: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
+        let reveal = reduced ? 1 : progress
         VStack(spacing: 0) {
             HStack {
                 Button { model.apply(.menu) } label: {
@@ -37,6 +40,8 @@ struct ModernPlayer: View {
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
             .padding(.vertical, 6)
+            .offset(y: (source.minY - coverFrame.minY) * (1 - progress))
+            .modifier(FlightOpacity(progress: reveal, range: 0.72...0.98))
 
             let layout = wide ? AnyLayout(HStackLayout(spacing: 32)) : AnyLayout(VStackLayout(spacing: 20))
             layout {
@@ -86,7 +91,9 @@ struct ModernPlayer: View {
                         }
                         .accessibilityLabel(model.isFavorite ? "Убрать из избранного" : "В избранное")
                     }
+                    .modifier(FlightOpacity(progress: reveal, range: 0.24...0.66))
                     Playhead(playback: model.playback)
+                        .modifier(FlightOpacity(progress: reveal, range: 0.38...0.77))
                     HStack(spacing: 0) {
                         Button { model.perform(.shuffle) } label: {
                             Image(systemName: "shuffle").frame(width: 44, height: 44)
@@ -133,6 +140,7 @@ struct ModernPlayer: View {
                             }
                         }
                     }
+                    .modifier(FlightOpacity(progress: reveal, range: 0.52...0.88))
                     HStack(spacing: wide ? 4 : 16) {
                         Button { model.present(.lyrics) } label: {
                             Image(systemName: "quote.bubble").frame(width: 44, height: 44)
@@ -147,10 +155,12 @@ struct ModernPlayer: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 2)
                     .glassEffect(.regular, in: .capsule)
+                    .modifier(FlightOpacity(progress: reveal, range: 0.73...0.98))
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
                 .layoutPriority(wide ? 0 : 1)
+                .offset(y: (source.maxY - coverFrame.maxY) * (1 - progress))
             }
             .padding(.vertical, wide ? 4 : 20)
         }

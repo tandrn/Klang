@@ -1,11 +1,6 @@
 #if os(iOS)
 import SwiftUI
 
-@MainActor @Observable
-final class MiniMotion {
-    var lift: CGFloat = 0
-}
-
 struct ModernMiniPlayer: View {
     @Environment(MiniMotion.self) private var motion
     @GestureState private var dragging = false
@@ -13,7 +8,7 @@ struct ModernMiniPlayer: View {
     @State private var shift = CGSize.zero
     let model: PrototypeModel
     let track: Track
-    @Binding var miniFrame: CGRect
+    let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.verticalSizeClass) private var vertical
 
@@ -22,13 +17,17 @@ struct ModernMiniPlayer: View {
     var body: some View {
         let side: CGFloat = vertical == .compact ? 44 : 52
         let favorite = model.settings.favorites.contains(track.id)
+        let progress = motion.progress(expanded: model.inPlayer)
         HStack(spacing: 0) {
             Button { model.showCurrent() } label: {
                 HStack(spacing: 10) {
                     CoverView(track: track, root: model.library.root, small: true)
                         .frame(width: side, height: side)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { miniFrame = $0 }
-                        .modifier(FlightOpacity(progress: model.inPlayer ? 0 : max(0, 1 - motion.lift / max(1, miniFrame.minY - 9)), range: reduced ? 0...1 : 0.965...1))
+                        .onGeometryChange(for: CGRect.self) { active ? $0.frame(in: .global) : .zero } action: {
+                            if !$0.isEmpty { motion.cover = $0 }
+                        }
+                        .modifier(FlightOpacity(progress: reduced ? 1 : 1 - progress, range: 0.97...0.99))
+                        .animation(reduced ? nil : KlangMotion.player, value: model.inPlayer)
                     VStack(alignment: .leading, spacing: 3) {
                         MarqueeText(track.title).font(.body.weight(.semibold))
                         MarqueeText(track.artist).font(.subheadline).foregroundStyle(.secondary)
@@ -65,10 +64,13 @@ struct ModernMiniPlayer: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 9)
         .frame(maxWidth: 620)
+        .onGeometryChange(for: CGRect.self) { active ? $0.frame(in: .global) : .zero } action: {
+            if !$0.isEmpty { motion.bar = $0 }
+        }
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .contentShape(Rectangle())
         .offset(y: shift.height)
-        .opacity(model.inPlayer ? 0 : max(0, 1 - shift.height / 95 - motion.lift / 100))
+        .opacity(max(0, 1 - shift.height / 95))
         .highPriorityGesture(swipe)
         .onChange(of: dragging) {
             if !dragging, horizontal != nil { settle() }
@@ -93,7 +95,7 @@ struct ModernMiniPlayer: View {
                 if horizontal == true {
                     shift.width = 32 * tanh(d.width / 90)
                 } else {
-                    motion.lift = max(0, -d.height)
+                    motion.drag(up: -d.height, expanded: false)
                     shift.height = max(0, d.height) * (model.playback.playing ? 0.08 : 0.85)
                 }
             }
@@ -115,16 +117,14 @@ struct ModernMiniPlayer: View {
 
     private func settle() {
         horizontal = nil
-        withAnimation(reduced ? nil : KlangMotion.player) {
-            shift = .zero
-            motion.lift = 0
-        }
+        motion.settle()
+        withAnimation(reduced ? nil : KlangMotion.feedback) { shift = .zero }
     }
 
     private func icon(_ name: String) -> some View {
         Image(systemName: name)
             .font(.title3.weight(.medium))
-            .contentTransition(.symbolEffect(.replace))
+            .contentTransition(reduced ? .opacity : .symbolEffect(.replace))
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }
@@ -133,7 +133,6 @@ struct ModernMiniPlayer: View {
 struct TabSurface: ViewModifier {
     let model: PrototypeModel
     let tab: LibraryTab
-    @Binding var miniFrame: CGRect
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     @State private var entered = false
@@ -149,7 +148,7 @@ struct TabSurface: ViewModifier {
                 .onAppear { withAnimation(reduced ? KlangMotion.fade : KlangMotion.content) { entered = true } }
                 .onDisappear { entered = false }
             if visible, let track = model.playback.current {
-                ModernMiniPlayer(model: model, track: track, miniFrame: active ? $miniFrame : .constant(.zero))
+                ModernMiniPlayer(model: model, track: track, active: active)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(reduced ? .opacity : .offset(y: 24).combined(with: .opacity))
             }

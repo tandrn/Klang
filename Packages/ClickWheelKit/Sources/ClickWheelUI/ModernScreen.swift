@@ -7,59 +7,57 @@ struct ModernScreen<Backdrop: View>: View {
     @ViewBuilder let backdrop: () -> Backdrop
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var motion = MiniMotion()
-    @State private var mini = CGRect.zero
     @State private var large = CGRect.zero
-    @GestureState(resetTransaction: Transaction(animation: KlangMotion.player)) private var pull: CGFloat = 0
+    @GestureState private var dragging = false
+    @State private var pulling: Bool?
 
     var body: some View {
         GeometryReader { proxy in
             let reading = model.panel == .lyrics && !model.closingLyrics
-            let travel = max(1, proxy.size.height + proxy.safeAreaInsets.top)
-            let distance = mini.width > 0 ? max(1, mini.minY - proxy.frame(in: .global).minY + proxy.safeAreaInsets.top - 9) : travel
-            let progress = model.inPlayer ? max(0, 1 - pull / distance) : min(1, motion.lift / distance)
+            let progress = motion.progress(expanded: model.inPlayer)
             let origin = proxy.frame(in: .global).origin
-            let target = mini.offsetBy(dx: -origin.x, dy: -origin.y)
+            let bar = motion.bar.offsetBy(dx: proxy.safeAreaInsets.leading - origin.x,
+                                          dy: proxy.safeAreaInsets.top - origin.y)
+            let morph = !reduced && !bar.isEmpty && !motion.cover.isEmpty && !large.isEmpty
+            let small = morph ? motion.cover.offsetBy(dx: -origin.x, dy: -origin.y) : large
             ZStack {
-                ModernLibrary(model: model, miniFrame: $mini)
+                ModernLibrary(model: model)
                     .environment(motion)
                     .onChange(of: model.playback.playing) {
                         if model.playback.playing { model.miniHidden = false }
                     }
                     .allowsHitTesting(!model.inPlayer)
-                    .accessibilityHidden(model.inPlayer)
+                    .accessibilityHidden(true, isEnabled: model.inPlayer)
                 if let track = model.playback.current {
-                    ModernPlayer(model: model, track: track, wide: wide, coverFrame: $large)
+                    ModernPlayer(model: model, track: track, wide: wide, coverFrame: $large,
+                                 source: small, progress: progress)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .coordinateSpace(name: "playerSurface")
-                        .environment(\.playbackMotionActive, model.inPlayer && !reading)
+                        .environment(\.playbackMotionActive, (model.inPlayer || progress > 0) && !reading)
                         .modifier(FlightOpacity(progress: reading ? 0 : 1, range: reduced ? 0...1 : 0.32...1))
                         .background {
                             Color(uiColor: .systemBackground)
                                 .overlay { backdrop() }
-                                .clipShape(.rect(cornerRadius: 28 * (1 - progress)))
+                                .clipShape(PlayerOutline(bar: bar, progress: morph ? progress : 1))
                                 .ignoresSafeArea()
                         }
                         .contentShape(Rectangle())
-                        .simultaneousGesture(dismissal(distance))
-                        .offset(y: reduced ? 0 : (1 - progress) * distance)
-                        .modifier(FlightOpacity(progress: progress, range: reduced ? 0...1 : 0...0.2))
-                        .accessibilityHidden(!model.inPlayer)
+                        .simultaneousGesture(dismissal(bar.isEmpty ? proxy.size.height : bar.minY))
+                        .onChange(of: dragging) {
+                            if !dragging, pulling != nil { finishPull() }
+                        }
+                        .modifier(FlightOpacity(progress: progress, range: morph ? 0...0.12 : 0...1))
+                        .accessibilityHidden(true, isEnabled: !model.inPlayer)
                         .allowsHitTesting(model.inPlayer)
                     if large.width > 0 {
-                        let small = target.width > 0 && !reduced ? target : large
-                        let side = small.width + (large.width - small.width) * progress
                         ZStack {
                             CoverView(track: track, root: model.library.root)
                                 .id(track.id)
                                 .transition(.opacity)
                         }
                         .animation(reduced ? nil : .easeInOut(duration: 0.26), value: track.id)
-                        .frame(width: large.width, height: large.width)
-                        .scaleEffect(side / large.width)
-                        .shadow(color: .black.opacity(0.18 * progress), radius: 16 * progress, y: 9 * progress)
-                        .position(x: small.midX + (large.midX - small.midX) * progress,
-                                  y: small.midY + (large.midY - small.midY) * progress)
-                        .modifier(FlightOpacity(progress: progress, range: reduced ? 0...1 : 0...0.035))
+                        .modifier(PlayerCoverFlight(source: small, target: large, progress: morph ? progress : 1))
+                        .modifier(FlightOpacity(progress: progress, range: morph ? 0...0.015 : 0...1))
                         .modifier(FlightOpacity(progress: reading ? 0 : 1, range: reduced ? 0...1 : 0.32...1))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -72,18 +70,26 @@ struct ModernScreen<Backdrop: View>: View {
 
     private func dismissal(_ travel: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .updating($pull) { value, state, _ in
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { value in
                 let delta = value.translation
-                guard !reduced, state > 0 || delta.height > abs(delta.width) * 1.15 else { return }
-                state = max(0, min(travel, delta.height))
+                if pulling == nil { pulling = delta.height > abs(delta.width) * 1.15 }
+                guard !reduced, pulling == true else { return }
+                motion.drag(up: -delta.height, expanded: true)
             }
             .onEnded { value in
+                defer { finishPull() }
                 let delta = value.translation
-                guard delta.height > abs(delta.width) * 1.15, delta.height > 24 else { return }
+                guard pulling == true, delta.height > abs(delta.width), delta.height > 24 else { return }
                 if delta.height > travel * 0.25 || value.predictedEndTranslation.height > travel * 0.42 {
                     model.apply(.menu)
                 }
             }
+    }
+
+    private func finishPull() {
+        pulling = nil
+        motion.settle()
     }
 }
 #endif

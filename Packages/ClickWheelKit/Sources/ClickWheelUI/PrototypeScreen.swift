@@ -40,7 +40,7 @@ public struct PrototypeScreen: View {
                     ModernScreen(model: model, wide: proxy.size.width > proxy.size.height) {
                         artworkBackground
                     }
-                    .accessibilityHidden(!model.modernBase)
+                    .accessibilityHidden(true, isEnabled: !model.modernBase)
                     .allowsHitTesting(model.modernBase)
                 }
                 if !model.loaded {
