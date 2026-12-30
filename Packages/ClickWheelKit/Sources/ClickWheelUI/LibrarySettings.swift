@@ -17,7 +17,7 @@ struct LibrarySettings: Codable {
 
     var favorites: Set<String> = []
     var lists: [Playlist] = []
-    var showBezel: Bool?
+    var compactTitles: Bool?
     var shuffle = false
     var loop = Loop.off
 
@@ -37,7 +37,7 @@ struct LibrarySettings: Codable {
     }
 }
 
-enum CollectionFilter: Equatable {
+enum CollectionFilter: Equatable, Codable {
     case album(AlbumID, String?)
     case all, favorites, playlist(UUID), search(String)
 
@@ -61,7 +61,7 @@ enum CollectionFilter: Equatable {
     }
 }
 
-struct PlayQueue {
+struct PlayQueue: Codable {
     var source = CollectionFilter.all
     var order: [String] = []
     private var inserted = Set<String>()

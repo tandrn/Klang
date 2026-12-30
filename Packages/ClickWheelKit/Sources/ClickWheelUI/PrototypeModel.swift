@@ -26,7 +26,32 @@ final class PrototypeModel {
         if panel != nil && editor == nil { cursor = min(cursor, max(0, panelCount - 1)) }
     }
     var filter = CollectionFilter.all
-    var queue = PlayQueue()
+    var queue = PlayQueue() {
+        didSet { scheduleCheckpoint() }
+    }
+    @ObservationIgnored var deferredSave: Task<Void, Never>?
+    @ObservationIgnored private var holdTask: Task<Void, Never>?
+    private(set) var seekDirection = 0
+
+    var lyricsTarget: String?
+    var lines: [TimedLine] = []
+    var lyricIndex = 0
+    var browsingLyrics = false
+    var lyricsExpanded = false
+    var switchingLyricsSize = false
+    func toggleLyricsSize() {
+        guard panel == .lyrics, !switchingLyricsSize else { return }
+        withAnimation(.easeOut(duration: 0.09), completionCriteria: .removed) {
+            switchingLyricsSize = true
+        } completion: { [weak self] in
+            guard let self else { return }
+            if self.panel == .lyrics { self.lyricsExpanded.toggle() }
+            self.switchingLyricsSize = false
+        }
+    }
+    var fullLyrics: Bool { panel == .lyrics && lyricsExpanded }
+    var showsHeart: Bool { inPlayer && panel == nil }
+    var isFavorite: Bool { playback.current.map { settings.favorites.contains($0.id) } ?? false }
     var movingSong: String?
     private(set) var lookup = [String: Track]()
     var playerVisible = false
@@ -53,6 +78,8 @@ final class PrototypeModel {
     init(haptics: any WheelHaptics, library: MusicLibrary = MusicLibrary()) {
         self.haptics = haptics
         self.library = library
+        playback.onCheckpoint = { [weak self] in self?.checkpoint() }
+        playback.onSeek = { [weak self] in self?.scheduleCheckpoint() }
         playback.onAdvance = { [weak self] step, automatic in self?.advance(step, automatic: automatic) }
     }
 
@@ -67,6 +94,7 @@ final class PrototypeModel {
         } catch { notice = error.localizedDescription }
         indexAlbums()
         rebuild()
+        restoreSession()
         loaded = true
     }
 
@@ -83,6 +111,12 @@ final class PrototypeModel {
         state.scroll(by: tracks.firstIndex { $0.id == id } ?? previous)
         queue.sync(queue.source.songs(in: allTracks, settings: settings), library: allTracks, current: playback.current?.id, shuffle: settings.shuffle)
         clampQueueSelection()
+    }
+
+    func restoreSelection(_ song: Track) {
+        tracks = filter.songs(in: allTracks, settings: settings)
+        state = WheelState(count: tracks.count)
+        state.scroll(by: tracks.firstIndex { $0.id == song.id } ?? 0)
     }
 
     func browse(_ next: CollectionFilter) {
@@ -201,32 +235,84 @@ final class PrototypeModel {
         if let index = tracks.firstIndex(where: { $0.id == id }) { state.scroll(by: index - state.selection) }
     }
 
+    private func armSeek() {
+        stopSeek()
+        guard showsHeart || panel == .lyrics, let song = playback.current?.id,
+              let zone = pressedZone, zone == .previous || zone == .next else { return }
+        let delay = configuration.maximumTapDuration
+        let direction = zone == .next ? 1 : -1
+        let origin = panel
+        holdTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            var tick = 0
+            while !Task.isCancelled {
+                guard let self, self.pressedZone == zone, self.playback.current?.id == song,
+                      self.panel == origin, self.showsHeart || self.panel == .lyrics else { return }
+                if tick == 0 {
+                    self.seekDirection = direction
+                    self.browsingLyrics = false
+                    self.haptics.buttonPressed()
+                }
+                let stride = tick < 12 ? 1.0 : tick < 30 ? 2.0 : 4.0
+                let time = self.playback.elapsed + Double(direction) * stride
+                let end = max(0, self.playback.duration - 0.3)
+                self.playback.seek(min(time, end))
+                if time <= 0 || time >= end { return }
+                tick += 1
+                do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
+            }
+        }
+    }
+
+    private func stopSeek() {
+        holdTask?.cancel()
+        holdTask = nil
+        seekDirection = 0
+    }
+
     func begin(_ point: WheelPoint, radius: Double, time: Double) -> Bool {
         guard session.begin(point: point, radius: radius, time: time, configuration: configuration)
         else { return false }
         haptics.prepare()
         pressedZone = session.pressedZone
+        armSeek()
         return true
     }
 
     func move(_ point: WheelPoint, radius: Double, time: Double) {
         let items = panel == nil ? 0 : panelCount
         let action = session.move(point: point, radius: radius, time: time,
-                                  selection: panel != nil ? cursor : inPlayer ? Int(playback.elapsed) : state.selection,
+                                  selection: panel == .lyrics ? lyricIndex : panel != nil ? cursor : inPlayer ? Int(playback.elapsed) : state.selection,
                                   count: panel != nil ? items : inPlayer ? Int(playback.duration.rounded(.up)) + 1 : tracks.count,
                                   configuration: configuration)
         pressedZone = session.pressedZone
+        if seekDirection != 0 {
+            if pressedZone == nil { cancel() }
+            return
+        }
+        if pressedZone == nil { stopSeek() }
         apply(action)
     }
 
     func end(_ point: WheelPoint, radius: Double, time: Double) {
+        let seeking = seekDirection != 0
+        stopSeek()
         let action = session.end(point: point, radius: radius, time: time, configuration: configuration)
         pressedZone = nil
-        apply(action)
+        if seeking {
+            checkpoint()
+            haptics.finish()
+            return
+        }
+        if action == .playPause && showsHeart, let id = playback.current?.id {
+            perform(.favorite(id))
+            haptics.buttonPressed()
+        } else { apply(action) }
         haptics.finish()
     }
 
     func cancel() {
+        stopSeek()
         session.cancel()
         pressedZone = nil
         haptics.finish()
@@ -234,6 +320,7 @@ final class PrototypeModel {
 
     func apply(_ action: WheelAction) {
         guard loaded || action == .none else { return }
+        if panel == .lyrics { handleLyrics(action); return }
         if panel != nil { handlePanel(action); return }
         switch action {
         case .options:
@@ -270,6 +357,28 @@ final class PrototypeModel {
         case .playPause:
             if playback.current == nil { apply(.select); return }
             playback.playing ? playback.pause() : playback.play()
+        }
+        haptics.buttonPressed()
+    }
+
+    private func handleLyrics(_ action: WheelAction) {
+        switch action {
+        case .none: return
+        case .scroll(let step):
+            guard !lines.isEmpty else { return }
+            let next = max(0, min(lines.count - 1, lyricIndex + step))
+            guard next != lyricIndex else { return }
+            lyricIndex = next
+            browsingLyrics = true
+            haptics.selectionChanged()
+            return
+        case .menu: back()
+        case .options: toggleLyricsSize()
+        case .select where browsingLyrics: browsingLyrics = false
+        case .next: advance(1)
+        case .previous: advance(-1)
+        case .select where lines.isEmpty: requestLyrics()
+        case .select, .playPause: playback.playing ? playback.pause() : playback.play()
         }
         haptics.buttonPressed()
     }

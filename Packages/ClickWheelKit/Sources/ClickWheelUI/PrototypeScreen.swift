@@ -33,50 +33,51 @@ public struct PrototypeScreen: View {
     public var body: some View {
         @Bindable var model = model
         GeometryReader { proxy in
-            // Geometry is inside the safe area; wheel ends >= 22pt above it.
-            let side = max(0, min(320, proxy.size.width - 88, proxy.size.height * 0.41))
-            VStack(spacing: 34) {
-                display
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                ClickWheelView(model: model)
-                    .frame(width: side, height: side)
-                    .padding(.bottom, 22)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .frame(maxWidth: 450)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            layout(proxy)
         }
         .background { WheelPalette(scheme).body.ignoresSafeArea() }
         .ignoresSafeArea(.keyboard)
         .task {
             #if DEBUG && targetEnvironment(simulator)
-            if !model.loaded && model.library.root == SimulatorLibrary.root {
+            if !model.loaded && model.library.root == SimulatorLibrary.root && !ProcessInfo.processInfo.arguments.contains("-Resume") {
                 do { try await SimulatorLibrary.prepare(empty: ProcessInfo.processInfo.arguments.contains("-Empty")) }
                 catch { model.notice = error.localizedDescription }
             }
             #endif
             await model.load()
         }
-        .fileImporter(isPresented: $model.filePicker, allowedContentTypes: model.coverTarget == nil ? [.audio, .zip] : [.image],
-                      allowsMultipleSelection: model.coverTarget == nil) { result in
+        .task(id: model.playback.playing) {
+            guard model.playback.playing else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                model.checkpoint()
+            }
+        }
+        .fileImporter(isPresented: $model.filePicker, allowedContentTypes: model.lyricsTarget != nil ? [.data] : model.coverTarget == nil ? [.audio, .zip] : [.image],
+                      allowsMultipleSelection: model.coverTarget == nil && model.lyricsTarget == nil) { result in
+            let lyrics = model.lyricsTarget
+            model.lyricsTarget = nil
             let cover = model.coverTarget
             model.coverTarget = nil
             switch result {
             case .success(let urls):
                 Task {
-                    if let cover, let first = urls.first { await model.refresh(cover, image: first) }
+                    if let lyrics, let first = urls.first { await model.importLyrics(first, id: lyrics) }
+                    else if let cover, let first = urls.first { await model.refresh(cover, image: first) }
                     else { await model.add(urls) }
                 }
             case .failure(let error): model.notice = error.localizedDescription
             }
+        } onCancellation: {
+            model.lyricsTarget = nil
+            model.coverTarget = nil
         }
         .alert("Медиатека", isPresented: Binding(get: { model.notice != nil || model.playback.error != nil },
             set: { if !$0 { model.notice = nil; model.playback.error = nil } })) {
             Button("Закрыть", role: .cancel) {}
         } message: { Text(model.playback.error ?? model.notice ?? "") }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.cancel() }
+            if phase != .active { model.cancel(); model.checkpoint() }
             else { Task { await model.playback.synchronize() } }
         }
         #if DEBUG
@@ -87,12 +88,62 @@ public struct PrototypeScreen: View {
         #endif
     }
 
-    private var display: some View {
+    // Keep a single player, lyric scroller and wheel identity through rotation.
+    private func layout(_ proxy: GeometryProxy) -> some View {
+        let size = proxy.size
+        let wide = size.width > size.height
+        let wideLyrics = wide && model.panel == .lyrics
+        let expanded = model.fullLyrics
+        let split = wideLyrics && !expanded
+        let edgeToEdge = expanded || wideLyrics
+        let side = wide ? max(0, min(size.height - 32, size.width * 0.41, 340))
+                        : max(0, min(320, size.width - 88, size.height * 0.41))
+        let margin: CGFloat = edgeToEdge ? 0 : wide ? 10 : 16
+        let bottom = wide ? (wideLyrics ? 6.0 : 10.0) : expanded ? 0 : side + 56
+        let top: CGFloat = wide && !wideLyrics ? 10 : 6
+        let inset = edgeToEdge ? proxy.safeAreaInsets : EdgeInsets()
+        let motion: Animation? = reduceMotion ? nil : .smooth(duration: 0.36)
+
+        return ZStack {
+            if !edgeToEdge {
+                ClickWheelView(model: model)
+                    .frame(width: side, height: side)
+                    .offset(x: wide ? (size.width - side) / 2 - margin : 0,
+                            y: wide ? 0 : (size.height - side) / 2 - 22)
+                    .transition(.opacity)
+            }
+            HStack(spacing: 0) {
+                if split, let track = model.playback.current {
+                    LandscapeTransport(model: model, track: track)
+                        .frame(width: size.width * 0.41)
+                        .transition(.opacity)
+                }
+                display(split: split)
+            }
+            .padding(.top, inset.top + (edgeToEdge ? top : 0))
+            .padding(.bottom, inset.bottom + (edgeToEdge ? bottom : 0))
+            .padding(.leading, inset.leading)
+            .padding(.trailing, inset.trailing)
+            .background { artworkBackground }
+            .clipShape(.rect(cornerRadius: edgeToEdge ? 0 : 28))
+            .padding(.leading, margin - inset.leading)
+            .padding(.trailing, margin - inset.trailing + (wide && !wideLyrics ? side + 22 : 0))
+            .padding(.top, edgeToEdge ? -inset.top : top)
+            .padding(.bottom, edgeToEdge ? -inset.bottom : bottom)
+            .frame(maxWidth: wide || expanded ? size.width : 450)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(motion, value: wide)
+        .animation(motion, value: edgeToEdge)
+        .animation(motion, value: expanded)
+    }
+
+    private func display(split: Bool) -> some View {
         VStack(spacing: 0) {
             if !model.loaded {
                 ProgressView()
             } else if model.panel != nil {
-                LibraryPanelView(model: model)
+                LibraryPanelView(model: model, splitLyrics: split)
             } else if model.allTracks.isEmpty && model.filter == .all {
                 emptyLibrary
             } else {
@@ -125,32 +176,27 @@ public struct PrototypeScreen: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.inPlayer)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.17), value: model.panel)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.listMode)
-        .background {
-            if !opaque, model.panel == nil, model.inPlayer, let art = model.playback.current?.artwork(in: model.library.root, small: true) {
-                Image(uiImage: art).resizable().scaleEffect(1.45).blur(radius: 42, opaque: true)
+    }
+
+    private var artworkBackground: some View {
+        let id = model.playback.current?.id
+        return ZStack {
+            artworkLayer
+                .id(id)
+                .transition(.opacity)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: id)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var artworkLayer: some View {
+            if !opaque, (model.panel == .lyrics || (model.panel == nil && model.inPlayer)), let art = model.playback.current?.artwork(in: model.library.root, small: true) {
+                Image(uiImage: art).resizable().scaledToFill().scaleEffect(1.45).blur(radius: 42, opaque: true)
                     .overlay { Rectangle().fill(scheme == .dark ? Color.black.opacity(0.61) : Color.white.opacity(0.79)) }
                     .accessibilityHidden(true)
             } else {
                 Rectangle().fill(WheelPalette(scheme).display)
             }
-        }
-        .clipShape(.rect(cornerRadius: 28))
-        .padding(model.settings.showBezel == true ? (scheme == .dark ? 6 : 3) : 0)
-        .background {
-            if model.settings.showBezel != true { EmptyView() }
-            else if scheme == .dark {
-                RoundedRectangle(cornerRadius: 34).fill(.black)
-            } else {
-                RoundedRectangle(cornerRadius: 31)
-                    .fill(.linearGradient(colors: [Color(white: 0.69), Color(white: 0.81), Color(white: 0.94)],
-                                          startPoint: .top, endPoint: .bottom))
-                    .strokeBorder(.black.opacity(0.13), lineWidth: 0.5)
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 34)
-                .strokeBorder(.white.opacity(scheme == .dark && model.settings.showBezel == true ? 0.13 : 0), lineWidth: 0.5)
-        }
     }
 
     private var emptyLibrary: some View {

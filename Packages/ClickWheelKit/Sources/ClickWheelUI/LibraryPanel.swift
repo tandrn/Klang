@@ -2,7 +2,7 @@
 import Foundation
 
 enum LibraryPanel: Hashable {
-    case queue, nextSong
+    case queue, nextSong, catalog, playback, more, lyrics, details(String)
     case artists, albums(String?)
     case home, playlists, track(String), assign(String), manage(UUID), pick(UUID)
     case deleteTrack(String), deleteList(UUID), edit(Editor)
@@ -17,7 +17,7 @@ struct LibraryChoice {
         case playNext(String)
         case show(LibraryPanel), filter(CollectionFilter), favorite(String), membership(UUID, String)
         case shuffle, loop, remove(String), removeList(UUID), chooseCover(String), refresh(String)
-        case back, importFiles, layout, current, bezel
+        case back, importFiles, layout, current, wrapping, importLyrics(String)
     }
     let text: String
     let icon: String
@@ -40,6 +40,7 @@ extension PrototypeModel {
 
     var panelCount: Int {
         if editor != nil { return symbols.count }
+        if panel == .lyrics { return lines.count }
         if panel == .queue { return upcoming.count }
         if panel == .artists { return catalog.artists.count }
         return visibleAlbums?.count ?? choices.count
@@ -52,7 +53,8 @@ extension PrototypeModel {
 
     func returnToAlbums(_ id: AlbumID, artist: String?) {
         present(.home)
-        cursor = artist == nil ? 4 : 5
+        present(.catalog)
+        cursor = artist == nil ? 1 : 2
         if let artist, let index = catalog.artists.firstIndex(of: artist),
            catalog.albums(for: artist).contains(where: { $0.id == id }) {
             present(.artists)
@@ -63,6 +65,7 @@ extension PrototypeModel {
     }
 
     var wheelValue: String {
+        if panel == .lyrics, lines.indices.contains(lyricIndex) { return lines[lyricIndex].text }
         if panel == .queue {
             let ids = upcoming
             return ids.indices.contains(cursor) ? lookup[ids[cursor]]?.title ?? "" : "Очередь пуста"
@@ -78,6 +81,11 @@ extension PrototypeModel {
 
     var panelTitle: String {
         switch panel {
+        case .catalog: "Музыка"
+        case .playback: "Воспроизведение"
+        case .more: "Вид и импорт"
+        case .details: "Файлы песни"
+        case .lyrics: "Текст песни"
         case .queue: movingSong == nil ? "Далее" : "Перемещение"
         case .nextSong: "Играть следующей"
         case .artists: "Исполнители"
@@ -117,24 +125,38 @@ extension PrototypeModel {
             }
         case .artists:
             return catalog.artists.map { .init($0, "music.mic", .show(.albums($0))) }
+        case .catalog:
+            return [.init("Все песни", "music.note.list", .filter(.all)),
+                    .init("Альбомы", "square.stack", .show(.albums(nil))),
+                    .init("Исполнители", "music.mic", .show(.artists))]
         case .home:
             var rows: [LibraryChoice] = [
-                .init("Все песни", "music.note.list", .filter(.all)),
+                .init("Музыка", "music.note.list", .show(.catalog)),
                 .init("Поиск", "magnifyingglass", .show(.edit(.search))),
                 .init("Избранное", "heart", .filter(.favorites)),
-                .init("Плейлисты", "music.note.square.stack", .show(.playlists)),
-                .init("Альбомы", "square.stack", .show(.albums(nil))),
-                .init("Исполнители", "music.mic", .show(.artists))
+                .init("Плейлисты", "music.note.square.stack", .show(.playlists))
             ]
-            if playback.current != nil { rows.append(.init("Далее", "list.bullet", .show(.queue))) }
+            rows.append(.init("Воспроизведение", "play.circle", .show(.playback)))
+            rows.append(.init("Вид и импорт", "slider.horizontal.3", .show(.more)))
             if case .playlist(let id) = filter { rows.append(.init("Добавить песни", "plus", .show(.pick(id)))) }
-            if let item = actionTrack { rows.append(.init("Действия с песней", "ellipsis.circle", .show(.track(item.id)))) }
             if case .playlist(let id) = filter { rows.append(.init("Изменить плейлист", "pencil", .show(.manage(id)))) }
-            rows += [mix, loop, .init(listMode ? "Карусель" : "Список", "rectangle.stack", .layout)]
-            if playback.current != nil { rows.append(.init("Текущий трек", "waveform", .current)) }
-            rows.append(.init("Импорт из «Файлов»", "plus", .importFiles))
-            rows.append(.init(settings.showBezel == true ? "Скрыть рамку" : "Показать рамку", "rectangle", .bezel))
             return rows
+        case .playback:
+            var rows: [LibraryChoice] = []
+            if playback.current != nil {
+                rows += [.init("Текущий трек", "waveform", .current),
+                         .init("Далее", "list.bullet", .show(.queue)),
+                         .init("Текст песни", "quote.bubble", .show(.lyrics))]
+            }
+            return rows + [mix, loop]
+        case .more:
+            return [.init(listMode ? "Карусель" : "Список", "rectangle.stack", .layout),
+                    .init(settings.compactTitles == true ? "Переносить названия" : "Бегущая строка", "textformat", .wrapping),
+                    .init("Импорт из «Файлов»", "plus", .importFiles)]
+        case .details(let id):
+            return [.init("Выбрать обложку", "photo", .chooseCover(id)),
+                    .init("Загрузить LRC или TTML", "quote.bubble", .importLyrics(id)),
+                    .init("Перечитать теги", "arrow.clockwise", .refresh(id))]
         case .playlists:
             return [LibraryChoice("Создать плейлист", "plus", .show(.edit(.create(nil))))] +
                 settings.lists.map { .init($0.name, "music.note.list", .filter(.playlist($0.id))) }
@@ -151,13 +173,15 @@ extension PrototypeModel {
             let favorite = settings.favorites.contains(id)
             var rows: [LibraryChoice] = [
                 .init(favorite ? "Убрать из избранного" : "В избранное", favorite ? "heart.fill" : "heart", .favorite(id)),
-                .init("В плейлист", "text.badge.plus", .show(.assign(id))), mix, loop,
-                .init("Выбрать обложку", "photo", .chooseCover(id)),
-                .init("Перечитать теги", "arrow.clockwise", .refresh(id)),
+                .init("В плейлист", "text.badge.plus", .show(.assign(id))),
+                .init("Файлы песни", "folder", .show(.details(id))),
                 .init("Удалить песню", "trash", .show(.deleteTrack(id)), destructive: true)
             ]
             if let current = playback.current {
-                if current.id == id { rows.insert(.init("Далее", "list.bullet", .show(.queue)), at: 2) }
+                if current.id == id {
+                    rows.insert(.init("Текст песни", "quote.bubble", .show(.lyrics)), at: 2)
+                    rows.insert(.init("Воспроизведение", "play.circle", .show(.playback)), at: 3)
+                }
                 else { rows.insert(.init("Играть следующей", "text.insert", .playNext(id)), at: 1) }
             }
             if case .playlist(let list) = filter, settings.lists.contains(where: { $0.id == list && $0.songs.contains(id) }) {
@@ -185,6 +209,7 @@ extension PrototypeModel {
     }
 
     func present(_ next: LibraryPanel?) {
+        if next == .lyrics { lyricsExpanded = false; browsingLyrics = false }
         movingSong = nil
         if let old = panel, next != nil { history.append((old, cursor)) }
         if next == nil { history.removeAll() }
@@ -237,8 +262,11 @@ extension PrototypeModel {
         case .filter(let next): browse(next)
         case .back: back()
         case .current: present(nil); showCurrent()
-        case .bezel:
-            settings.showBezel = settings.showBezel != true
+        case .importLyrics(let id):
+            lyricsTarget = id
+            filePicker = true
+        case .wrapping:
+            settings.compactTitles = settings.compactTitles != true
             save()
         case .layout: present(nil); playerVisible = false; listMode.toggle()
         case .shuffle:

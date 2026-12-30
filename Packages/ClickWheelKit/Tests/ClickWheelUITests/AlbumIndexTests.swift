@@ -36,9 +36,9 @@ final class AlbumIndexTests: XCTestCase {
         fileData.append(block)
         try fileData.write(to: file)
         let fields = try FLACComments.read(file)
-        XCTAssertEqual(fields["ALBUMARTIST"], "Мята")
-        XCTAssertEqual(fields["TRACKNUMBER"], "03/12")
-        XCTAssertEqual(fields["DISCNUMBER"], "2")
+        XCTAssertEqual(fields["ALBUMARTIST"]?.first, "Мята")
+        XCTAssertEqual(fields["TRACKNUMBER"]?.first, "03/12")
+        XCTAssertEqual(fields["DISCNUMBER"]?.first, "2")
         XCTAssertTrue(FLACComments.parse(Data([255,255,255,255])).isEmpty)
     }
 

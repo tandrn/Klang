@@ -20,24 +20,19 @@ struct ItemDetailView: View {
                         .animation(reduced ? nil : .easeOut(duration: 0.2), value: track.id)
                         .shadow(color: .black.opacity(0.20), radius: 8, y: 5)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    MarqueeText(track.title).font(.title3.bold())
-                        .accessibilityIdentifier("trackTitle")
-                    MarqueeText(track.artist).font(.body).lineLimit(1)
-                    if !track.album.isEmpty && !size.isAccessibilitySize {
-                        MarqueeText(track.album).font(.subheadline).foregroundStyle(.primary.opacity(0.72)).lineLimit(1)
+                ViewThatFits(in: .vertical) {
+                    if model.settings.compactTitles != true {
+                        metadata(wrap: true).fixedSize(horizontal: false, vertical: true)
                     }
+                    metadata(wrap: false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Button { model.perform(.favorite(track.id)) } label: {
-                    Image(systemName: model.settings.favorites.contains(track.id) ? "heart.fill" : "heart")
-                        .symbolEffect(.bounce, value: !reduced && model.settings.favorites.contains(track.id))
-                        .foregroundStyle(model.settings.favorites.contains(track.id) ? Color.pink : .primary)
-                        .frame(width: 44, height: 44)
+                Button { model.present(.lyrics) } label: {
+                    Image(systemName: "quote.bubble").font(.title3).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(model.settings.favorites.contains(track.id) ? "Убрать из избранного" : "В избранное")
-                .accessibilityIdentifier("favorite")
+                .accessibilityLabel("Текст песни")
+                .accessibilityIdentifier("lyrics")
             }
             .frame(maxHeight: .infinity)
             Playhead(playback: model.playback)
@@ -66,6 +61,26 @@ struct ItemDetailView: View {
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 16)
+    }
+
+    private func metadata(wrap: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            label(track.title, wrap: wrap).font(.title3.bold())
+                .accessibilityIdentifier("trackTitle")
+            label(track.artist, wrap: wrap).font(.body)
+            if !track.album.isEmpty && !size.isAccessibilitySize {
+                label(track.album, wrap: wrap).font(.subheadline).foregroundStyle(.primary.opacity(0.72))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func label(_ text: String, wrap: Bool) -> some View {
+        if wrap {
+            Text(text).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        } else {
+            MarqueeText(text)
+        }
     }
 
     private func transport(_ title: String, _ symbol: String, _ action: ClickWheelCore.WheelAction) -> some View {

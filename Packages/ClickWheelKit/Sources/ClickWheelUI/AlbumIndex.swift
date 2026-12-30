@@ -5,7 +5,7 @@ private extension String {
     var cleaned: String { split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 }
 
-struct AlbumID: Hashable {
+struct AlbumID: Hashable, Codable {
     let title: String
     let artist: String
 
@@ -61,7 +61,9 @@ struct AlbumIndex {
         for record in records {
             var seen = Set<String>()
             for song in groups[record.id] ?? [] {
-                for artist in [song.artist.cleaned, song.credit] where !artist.isEmpty {
+                let namesOnTrack = song.artists ?? [song.artist]
+                let credits = song.albumArtist.map { [$0] } ?? []
+                for artist in (namesOnTrack + credits).map({ $0.cleaned }) where !artist.isEmpty {
                     let key = artist.lowercased()
                     guard seen.insert(key).inserted else { continue }
                     names[key] = names[key] ?? artist

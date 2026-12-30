@@ -14,6 +14,7 @@ struct Track: Identifiable, Codable, Sendable, Equatable {
     var albumArtist: String?
     var trackNumber: Int?
     var discNumber: Int?
+    var artists: [String]?
     @MainActor static func clearArtwork() {
         cache.images.removeAllObjects()
         cache.generation += 1

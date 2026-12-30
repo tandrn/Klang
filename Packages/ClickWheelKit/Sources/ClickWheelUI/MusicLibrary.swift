@@ -99,13 +99,15 @@ actor MusicLibrary {
 
     private func record(_ tags: LocalTags, id: String, filename: String, stem: String, artist: String?,
                         album: String?, duration: Double, added: Date) -> Track {
-        let parts = stem.components(separatedBy: " - ")
-        let split = tags.title == nil && parts.count > 1 && Int(parts[0]) == nil
+        var parts = stem.components(separatedBy: " - ")
+        let number = parts.count >= 3 ? Int(parts[0]) : nil
+        if number != nil { parts.removeFirst() }
+        let split = parts.count > 1 && Int(parts[0]) == nil
         return Track(id: id, filename: filename,
                      title: tags.title ?? (split ? parts.dropFirst().joined(separator: " - ") : stem),
-                     artist: tags.artist ?? tags.albumArtist ?? (split ? parts[0] : artist ?? "Неизвестный исполнитель"),
+                     artist: tags.artists?.joined(separator: ", ") ?? tags.artist ?? tags.albumArtist ?? (split ? parts[0] : artist ?? "Неизвестный исполнитель"),
                      album: tags.album ?? album ?? "", duration: duration, added: added, metadataVersion: 2,
-                     albumArtist: tags.albumArtist, trackNumber: tags.trackNumber, discNumber: tags.discNumber)
+                     albumArtist: tags.albumArtist, trackNumber: tags.trackNumber ?? number, discNumber: tags.discNumber, artists: tags.artists)
     }
 
     func refresh(_ track: Track) async throws -> Track {
@@ -141,6 +143,51 @@ actor MusicLibrary {
         try files.removeItem(at: root.appending(path: track.id))
     }
 
+    func lyrics(_ id: String) -> [TimedLine] {
+        let folder = root.appending(path: id)
+        if let data = try? Data(contentsOf: folder.appending(path: "lyrics.json")),
+           let lines = try? JSONDecoder().decode([TimedLine].self, from: data) { return lines }
+        guard let data = try? Data(contentsOf: folder.appending(path: "lyrics.lrc")) else { return [] }
+        return TimedLine.parse(data)
+    }
+
+    @discardableResult
+    func attachLyrics(_ url: URL, id: String, upgrading: Bool = false) throws -> [TimedLine] {
+        let ext = url.pathExtension.lowercased()
+        guard ["lrc", "ttml"].contains(ext) else { throw CocoaError(.fileReadCorruptFile) }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: 1_048_577) ?? Data()
+        let ttml = ext == "ttml" ? TTMLReader.parse(data) : []
+        let lrc = ext == "lrc" ? TimedLine.parse(data) : []
+        return try saveLyrics(ttml: ttml, lrc: lrc, original: data, id: id, upgrading: upgrading)
+    }
+
+    private func saveLyrics(ttml: [TimedLine], lrc: [TimedLine], original: Data,
+                            id: String, upgrading: Bool) throws -> [TimedLine] {
+        let lines = TimedLine.paired(ttml: ttml, lrc: lrc)
+        guard !lines.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        if upgrading {
+            let previous = lyrics(id)
+            guard !previous.isEmpty, !ttml.isEmpty else { return previous }
+            // Older caches predate word timing. Never discard different text or custom word times.
+            func matches(_ candidate: [TimedLine]) -> Bool {
+                previous.count == candidate.count && zip(previous, candidate).allSatisfy {
+                    $0.text == $1.text && abs($0.time - $1.time) < 0.001 &&
+                    ($0.words == nil || $0.words == $1.words)
+                }
+            }
+            let addsWords = matches(lines) && previous != lines && lines.contains { $0.words != nil }
+            let addsLines = previous.count < lines.count &&
+                (matches(ttml) || matches(TTMLReader.parse(original, bareSeconds: false)))
+            guard addsWords || addsLines else { return previous }
+        }
+        try JSONEncoder().encode(lines).write(to: root.appending(path: id).appending(path: "lyrics.json"), options: .atomic)
+        return lines
+    }
+
     struct ImportResult {
         var tracks: [Track] = []
         var ids: [String] = []
@@ -154,7 +201,7 @@ actor MusicLibrary {
         let zip = temp.appending(path: "album.zip")
         try copy(source, to: zip)
         let archive = try AlbumArchive(url: zip)
-        let songs = archive.entries.filter { !$0.isImage }
+        let songs = archive.entries.filter { !$0.isImage && !$0.isLyrics }
         guard !songs.isEmpty else { throw AlbumArchive.Failure.empty }
         var result = ImportResult()
         var covers: [String: URL] = [:]
@@ -180,6 +227,37 @@ actor MusicLibrary {
                 let imported = try await ingest(local, name: song.stem, album: album, picture: picture)
                 if let track = imported.track { result.tracks.append(track) }
                 result.ids.append(imported.id)
+                let folder = root.appending(path: imported.id)
+                let existing = files.fileExists(atPath: folder.appending(path: "lyrics.json").path)
+                if existing || !files.fileExists(atPath: folder.appending(path: "lyrics.lrc").path) {
+                    let matches = archive.entries.filter {
+                        $0.isLyrics && $0.folder == song.folder && $0.stem.lowercased() == song.stem.lowercased()
+                    }
+                    var failure: String?
+                    var sources: [String: Data] = [:]
+                    for ext in ["ttml", "lrc"] {
+                        guard let entry = matches.first(where: { $0.name.lowercased().hasSuffix("." + ext) }) else { continue }
+                        let localText = temp.appending(path: UUID().uuidString).appendingPathExtension(ext)
+                        defer { try? files.removeItem(at: localText) }
+                        do {
+                            try archive.extract(entry, to: localText)
+                            let handle = try FileHandle(forReadingFrom: localText)
+                            defer { try? handle.close() }
+                            sources[ext] = try handle.read(upToCount: 1_048_577) ?? Data()
+                        } catch { failure = entry.name + " — не удалось прочитать текст" }
+                    }
+                    if !sources.isEmpty {
+                        let xml = sources["ttml"] ?? Data()
+                        let ttml = xml.isEmpty ? [] : TTMLReader.parse(xml)
+                        let lrc = sources["lrc"].map(TimedLine.parse) ?? []
+                        do {
+                            _ = try saveLyrics(ttml: ttml, lrc: lrc, original: xml,
+                                               id: imported.id, upgrading: existing)
+                            failure = nil
+                        } catch { failure = song.name + " — не удалось прочитать текст" }
+                    }
+                    if let failure, !existing { result.errors.append(failure) }
+                }
             } catch { result.errors.append(song.name + " — " + error.localizedDescription) }
         }
         return result

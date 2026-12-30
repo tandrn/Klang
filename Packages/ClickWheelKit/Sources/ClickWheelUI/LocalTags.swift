@@ -5,6 +5,7 @@ import AudioToolbox
 struct LocalTags {
     var title: String?
     var artist: String?
+    var artists: [String]?
     var album: String?
     var albumArtist: String?
     var trackNumber: Int?
@@ -38,12 +39,16 @@ struct LocalTags {
                let image = art?.takeRetainedValue() { pictures.append(image as Data) }
         }
         if url.pathExtension.lowercased() == "flac", let fields = try? FLACComments.read(url) {
-            artist = fields["ARTIST"] ?? artist
-            album = fields["ALBUM"] ?? album
-            title = fields["TITLE"] ?? title
-            albumArtist = fields["ALBUMARTIST"] ?? fields["ALBUM ARTIST"] ?? albumArtist
-            trackNumber = Self.number(fields["TRACKNUMBER"]) ?? trackNumber
-            discNumber = Self.number(fields["DISCNUMBER"]) ?? discNumber
+            let credits = fields["ARTIST"] ?? []
+            if !credits.isEmpty {
+                artists = credits
+                artist = credits.joined(separator: ", ")
+            }
+            album = fields["ALBUM"]?.first ?? album
+            title = fields["TITLE"]?.first ?? title
+            albumArtist = fields["ALBUMARTIST"]?.first ?? fields["ALBUM ARTIST"]?.first ?? albumArtist
+            trackNumber = Self.number(fields["TRACKNUMBER"]?.first) ?? trackNumber
+            discNumber = Self.number(fields["DISCNUMBER"]?.first) ?? discNumber
         }
         let asset = AVURLAsset(url: url)
         var tags = (try? await asset.load(.commonMetadata)) ?? []

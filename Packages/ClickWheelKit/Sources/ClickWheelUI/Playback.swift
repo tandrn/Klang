@@ -9,6 +9,8 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     private(set) var playing = false
     private(set) var position = 0.0
     var error: String?
+    var onSeek: (() -> Void)?
+    var onCheckpoint: (() -> Void)?
     var onAdvance: ((Int, Bool) -> Void)?
     @ObservationIgnored private var file: URL?
     @ObservationIgnored private var activeID: ObjectIdentifier?
@@ -26,7 +28,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         return min(duration, position + ProcessInfo.processInfo.systemUptime - clockAnchor)
     }
 
-    func start(_ track: Track, root: URL) {
+    func start(_ track: Track, root: URL, restoring seconds: Double? = nil) {
         file = track.file(in: root)
         activeID = nil
         playing = false
@@ -35,7 +37,12 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         artwork = track.artwork(in: root).map { image in
             MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
         }
-        play()
+        if let seconds {
+            position = min(max(seconds, 0), duration)
+        } else {
+            play()
+            onCheckpoint?()
+        }
     }
 
     func clear() {
@@ -44,6 +51,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         current = nil
         position = 0
         artwork = nil
+        onCheckpoint?()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -92,12 +100,14 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         let request = revision
         Task { await session.pause(revision: request) }
         publish()
+        onCheckpoint?()
     }
 
     func seek(_ seconds: Double) {
         guard current != nil, seconds.isFinite else { return }
         position = min(max(seconds, 0), max(0, duration - 0.01))
         seekSequence += 1
+        onSeek?()
         if activeID != nil {
             clockAnchor = ProcessInfo.processInfo.systemUptime
             let request = revision, time = position, sequence = seekSequence

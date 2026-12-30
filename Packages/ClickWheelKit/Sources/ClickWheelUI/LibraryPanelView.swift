@@ -3,15 +3,39 @@ import SwiftUI
 
 struct LibraryPanelView: View {
     @Bindable var model: PrototypeModel
+    var splitLyrics = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { model.apply(.menu) } label: { Image(systemName: "chevron.left").frame(width: 30, height: 30) }
-                    .accessibilityLabel("Назад")
-                MarqueeText(model.panelTitle).font(.headline).lineLimit(1)
-                    .frame(maxWidth: .infinity)
+                if model.panel == .lyrics {
+                    Button { model.toggleLyricsSize() } label: {
+                        Image(systemName: model.fullLyrics ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            .frame(width: 30, height: 30)
+                    }
+                    .accessibilityLabel(model.fullLyrics ? "Свернуть" : "На весь экран")
+                    .accessibilityIdentifier("expandLyrics")
+                } else {
+                    Button { model.apply(.menu) } label: { Image(systemName: "chevron.left").frame(width: 30, height: 30) }
+                        .accessibilityLabel("Назад")
+                }
+                if splitLyrics && model.browsingLyrics {
+                    Button("К текущей строке") { model.browsingLyrics = false }
+                        .buttonStyle(.plain)
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityIdentifier("followLyrics")
+                } else {
+                    MarqueeText(model.panelTitle).font(.headline).lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                if splitLyrics {
+                    Button { model.requestLyrics() } label: {
+                        Image(systemName: "doc.badge.plus").frame(width: 30, height: 30)
+                    }
+                    .accessibilityLabel("Заменить текст")
+                }
                 Button { model.present(nil) } label: { Image(systemName: "xmark").frame(width: 30, height: 30) }
                     .accessibilityLabel("Закрыть")
             }
@@ -19,8 +43,10 @@ struct LibraryPanelView: View {
             .buttonBorderShape(.circle)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            Divider()
-            if model.panel == .queue {
+            if model.panel != .lyrics { Divider() }
+            if model.panel == .lyrics {
+                LyricsView(model: model, split: splitLyrics)
+            } else if model.panel == .queue {
                 QueueView(model: model)
             } else if let albums = model.visibleAlbums {
                 CoverCarousel(model: model, albums: albums)
@@ -75,6 +101,7 @@ struct LibraryPanelView: View {
 
 struct WheelTextEditor: View {
     @Bindable var model: PrototypeModel
+    var splitLyrics = false
     let editor: LibraryPanel.Editor
     @FocusState private var focused: Bool
 

@@ -7,7 +7,8 @@ struct ClickWheelView: View {
 
     var body: some View {
         WheelSurface(configuration: model.configuration, pressedZone: model.pressedZone,
-                     playing: model.playback.playing, inPlayer: model.inPlayer || model.insideAlbum || model.panel != nil, editing: model.editor != nil)
+                     playing: model.playback.playing, inPlayer: model.inPlayer || model.insideAlbum || model.panel != nil, editing: model.editor != nil,
+                     favorite: model.showsHeart ? model.isFavorite : nil)
             .overlay { WheelTouchCapture(model: model) }
             .aspectRatio(1, contentMode: .fit)
             .accessibilityElement(children: .ignore)
@@ -25,6 +26,9 @@ struct ClickWheelView: View {
             .accessibilityAction { model.apply(.select) }
             .accessibilityAction(named: Text("Следующий")) { model.apply(.next) }
             .accessibilityAction(named: Text("Предыдущий")) { model.apply(.previous) }
+            .accessibilityAction(named: Text(model.isFavorite ? "Убрать из избранного" : "В избранное")) {
+                if let song = model.actionTrack { model.perform(.favorite(song.id)) }
+            }
             .accessibilityAction(named: Text("Пуск или пауза")) { model.apply(.playPause) }
             .accessibilityAction(named: Text("Выбрать")) { model.apply(.select) }
             .accessibilityAction(named: Text("Назад")) { model.apply(.menu) }

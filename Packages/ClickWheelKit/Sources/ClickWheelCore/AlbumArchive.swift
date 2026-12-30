@@ -18,6 +18,7 @@ public struct AlbumArchive {
     public struct Entry {
         public let name: String
         public let isImage: Bool
+        public var isLyrics: Bool { ["lrc","ttml"].contains((name as NSString).pathExtension.lowercased()) }
         fileprivate let method: Int
         fileprivate let checksum: Int
         fileprivate let size: Int
@@ -61,13 +62,14 @@ public struct AlbumArchive {
                   (word(offset+40) & 0xf000) != 0xa000 else { continue }
             let ext = (name as NSString).pathExtension.lowercased()
             let image = ["jpg","jpeg","png","heic","webp"].contains(ext)
-            guard image || ["mp3","m4a","aac","flac","wav","aiff","aif","caf","alac","mp4"].contains(ext) else { continue }
+            let lyrics = ["lrc","ttml"].contains(ext)
+            guard image || lyrics || ["mp3","m4a","aac","flac","wav","aiff","aif","caf","alac","mp4"].contains(ext) else { continue }
             let method = word(offset+10)
             guard word(offset+8) & 1 == 0, method == 0 || method == 8 else { throw Failure.unsupported }
             let size = long(offset+24)
             let compressed = long(offset+20)
             total += size
-            guard size <= (image ? 32 : 1024) * 1_048_576, total <= 3_221_225_472 else { throw Failure.limit }
+            guard size <= (lyrics ? 1 : image ? 32 : 1024) * 1_048_576, total <= 3_221_225_472 else { throw Failure.limit }
             let local = long(offset+42)
             guard local + 30 <= directory, long(local) == 0x04034b50, word(local+8) == method,
                   word(local+6) & 1 == 0 else { throw Failure.invalid }

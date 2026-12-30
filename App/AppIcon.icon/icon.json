@@ -1,0 +1,46 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.99,0.24,0.075,1.0"
+  },
+  "groups": [
+    {
+      "name": "Playback",
+      "layers": [
+        {
+          "image-name": "Play.svg",
+          "name": "Play"
+        }
+      ],
+      "specular": true
+    },
+    {
+      "name": "Spindle",
+      "layers": [
+        {
+          "image-name": "Hub.svg",
+          "name": "Graphite"
+        }
+      ],
+      "specular": true
+    },
+    {
+      "name": "Lathed aluminium",
+      "layers": [
+        {
+          "image-name": "Wheel.svg",
+          "name": "Dial"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.55
+      },
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}
