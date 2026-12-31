@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ModernLibrary: View {
     let model: PrototypeModel
+    @FocusState private var searchFocused: Bool
 
     private var section: LibraryTab { model.libraryTab }
 
@@ -41,9 +42,14 @@ struct ModernLibrary: View {
                                 model.browse(.search(query))
                             }
                         }), placement: .navigationBarDrawer(displayMode: .always), prompt: "Песня, артист или альбом")
+                        .searchFocused($searchFocused)
                 }
                 .modifier(TabSurface(model: model, tab: .search))
             }
+        }
+        .onChange(of: section) { searchFocused = false }
+        .onChange(of: model.inPlayer) {
+            if model.inPlayer { searchFocused = false }
         }
     }
 
@@ -68,15 +74,19 @@ struct ModernLibrary: View {
 
     private var songs: some View {
         List {
-            if section == .library, model.filter == .all, !model.tracks.isEmpty {
-                LibrarySortBar(model: model)
+            if section == .library, model.filter == .all {
+                PinnedCollectionsSection(model: model)
+                if !model.tracks.isEmpty { LibrarySortBar(model: model) }
             }
             if case .search(let query) = model.filter {
                 SearchDestinations(model: model, query: query)
             }
             ForEach(model.tracks.enumerated(), id: \.element.id) { index, song in
                 HStack(spacing: 12) {
-                    Button { model.open(index) } label: {
+                    Button {
+                        searchFocused = false
+                        model.open(index)
+                    } label: {
                         HStack(spacing: 12) {
                             SongThumbnail(model: model, song: song, side: 54)
                             VStack(alignment: .leading, spacing: 3) {
@@ -109,6 +119,8 @@ struct ModernLibrary: View {
             }
         }
         .listStyle(.plain)
+        // Keep the artist line clear of the mini player under the pinned search drawer.
+        .safeAreaPadding(.bottom, section == .search && model.playback.current != nil && !model.miniHidden ? 32 : 0)
         .scrollDismissesKeyboard(.interactively)
         .overlay {
             if model.tracks.isEmpty && (section != .search || model.allTracks.isEmpty) {

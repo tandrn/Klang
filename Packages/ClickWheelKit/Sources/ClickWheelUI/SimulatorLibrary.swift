@@ -25,13 +25,24 @@ enum SimulatorLibrary {
             buffer.floatChannelData?[0].update(repeating: 0, count: 8000)
             do {
                 let output = try AVAudioFile(forWriting: url, settings: format.settings)
-                for _ in 0..<(74 + id * 3) { try output.write(from: buffer) }
+                let short = ProcessInfo.processInfo.arguments.contains("-ShortListen") ||
+                    (id == 1 && ProcessInfo.processInfo.arguments.contains("-ShortFirstTrack"))
+                let seconds = short ? 16 : 74 + id * 3
+                for _ in 0..<seconds { try output.write(from: buffer) }
             }
             guard let track = try await library.add(url) else { continue }
             let folder = root.appending(path: track.id)
             let long = id == 1 && ProcessInfo.processInfo.arguments.contains("-LongLabels")
             if id == 1 && ProcessInfo.processInfo.arguments.contains("-Lyrics") {
-                let text = "[00:00.00]Первая строка\n[00:10.00]Вторая строка\n[00:30.00]Третья строка\n[00:35.00]Четвёртая строка\n[00:40.00]Пятая строка\n[00:45.00]Шестая строка\n[00:50.00]Седьмая строка\n[00:55.00]Восьмая строка\n[01:00.00]Девятая строка\n[01:05.00]Последняя строка"
+                var text = "[00:00.00]Первая строка\n[00:10.00]Вторая строка\n[00:30.00]Третья строка\n[00:35.00]Четвёртая строка\n[00:40.00]Пятая строка\n[00:45.00]Шестая строка\n[00:50.00]Седьмая строка\n[00:55.00]Восьмая строка\n[01:00.00]Девятая строка\n[01:05.00]Последняя строка"
+                let veryLong = ProcessInfo.processInfo.arguments.contains("-VeryLongLyrics")
+                if veryLong || ProcessInfo.processInfo.arguments.contains("-LongLyrics") {
+                    for line in 11...(veryLong ? 180 : 32) {
+                        let seconds = 60 + line
+                        text += String(format: "\n[%02d:%02d.00]Строка %d для проверки переноса текста при повороте экрана",
+                                       seconds / 60, seconds % 60, line)
+                    }
+                }
                 try Data(text.utf8).write(to: folder.appending(path: "lyrics.lrc"))
             }
             if id == 2 && ProcessInfo.processInfo.arguments.contains("-SwitchLyrics") {

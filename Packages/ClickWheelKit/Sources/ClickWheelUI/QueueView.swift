@@ -52,6 +52,12 @@ struct QueueView: View {
                 .padding(.vertical, 4)
                 Divider()
             }
+            Button("Сохранить в плейлист", systemImage: "text.badge.plus") { model.beginQueuePlaylist() }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("saveQueuePlaylist")
+                .disabled(model.queuePlaylistSongs.isEmpty)
+            Divider()
             if ids.isEmpty {
                 Text(model.settings.loop == .all ? "Дальше повтор очереди" : "Очередь пуста")
                     .foregroundStyle(.secondary).frame(maxHeight: .infinity)

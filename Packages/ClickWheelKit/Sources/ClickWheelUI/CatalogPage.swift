@@ -37,6 +37,9 @@ struct CatalogPage: View {
                         Text(name).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .contextMenu {
+                    LibraryPinButton(model: model, pin: .artist(LibraryPin.artistKey(name)))
+                }
             }.listStyle(.plain).navigationTitle("Исполнители")
         case .album(let id):
             detail(.album(id, nil), artist: nil, cover: model.catalog.albums.first { $0.id == id }?.cover)
@@ -58,6 +61,7 @@ struct CatalogPage: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("albumTile")
+        .contextMenu { LibraryPinButton(model: model, pin: .album(album.id)) }
     }
 
     @ViewBuilder private func detail(_ source: CollectionFilter, artist: String?, cover: Track?) -> some View {
@@ -112,6 +116,11 @@ struct CatalogPage: View {
                         Link(destination: creditURL) {
                             Label("Автор и лицензия фото", systemImage: "info.circle")
                         }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    if let pin = LibraryPin(source) {
+                        LibraryPinButton(model: model, pin: pin).labelStyle(.iconOnly)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {

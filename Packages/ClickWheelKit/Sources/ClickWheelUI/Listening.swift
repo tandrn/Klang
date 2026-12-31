@@ -45,8 +45,8 @@ enum SmartList: String, CaseIterable {
     var rule: String {
         switch self {
         case .recent: "Песни, добавленные за последние 30 дней"
-        case .favorites: "До 50 песен, которые вы включали хотя бы дважды"
-        case .forgotten: "Песни, которые вы не включали больше 30 дней"
+        case .favorites: "До 50 песен, которые вы прослушали хотя бы дважды"
+        case .forgotten: "Песни, которые вы не слушали больше 30 дней"
         }
     }
 }

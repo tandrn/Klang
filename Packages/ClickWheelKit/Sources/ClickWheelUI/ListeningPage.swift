@@ -16,7 +16,7 @@ struct ListeningPage: View {
                 if songs.isEmpty {
                     ContentUnavailableView(list == nil ? "История пуста" : "Пока нет песен",
                                            systemImage: list?.icon ?? "clock",
-                                           description: Text(list?.rule ?? "Здесь появятся последние прослушанные песни."))
+                                           description: Text(list?.rule ?? "Песня появится здесь, когда вы прослушаете 75% трека."))
                         .padding(.top, 70)
                 } else {
                     if let list {
@@ -36,7 +36,7 @@ struct ListeningPage: View {
                             if list == nil, let entry = model.listening.entries[song.id] {
                                 HStack {
                                     Text(verbatim: entry.last.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "ru_RU"))))
-                                    Text("·  Включений \(entry.count)")
+                                    Text("·  Прослушиваний \(entry.count)")
                                 }.font(.caption).foregroundStyle(.secondary).padding(.leading, 78).padding(.top, 10)
                             }
                             CatalogSongRow(model: model, source: source, song: song, index: index, artwork: true)

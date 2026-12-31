@@ -3,19 +3,19 @@ import Foundation
 
 enum LibraryPanel: Hashable {
     case appearance
-    case queue, nextSong, catalog, playback, more, lyrics, details(String)
-    case artists, albums(String?)
+    case queue, nextSong, catalog, playback, more, lyrics, pins, details(String)
+    case artists, albums(String?), collection(LibraryPin)
     case home, playlists, track(String), assign(String), manage(UUID), pick(UUID)
     case deleteTrack(String), deleteList(UUID), edit(Editor)
 
     enum Editor: Hashable {
-        case search, create(String?), rename(UUID)
+        case search, create(String?), rename(UUID), queue([String])
     }
 }
 
 struct LibraryChoice {
     enum Action {
-        case setModern(Bool), palette
+        case setModern(Bool), palette, pin(LibraryPin)
         case playNext(String)
         case show(LibraryPanel), filter(CollectionFilter), favorite(String), membership(UUID, String)
         case shuffle, loop, remove(String), removeList(UUID), chooseCover(String), refresh(String)
@@ -41,11 +41,21 @@ extension PrototypeModel {
     }
 
     var panelCount: Int {
-        if editor != nil { return symbols.count }
-        if panel == .lyrics { return lines.count }
-        if panel == .queue { return upcoming.count }
-        if panel == .artists { return catalog.artists.count }
-        return visibleAlbums?.count ?? choices.count
+        // Called for every wheel sample, including those between detents.
+        // Don't build all menu rows or copy the queue just to find the end.
+        switch panel {
+        case .edit: return symbols.count
+        case .lyrics: return lines.count
+        case .queue: return queue.upcomingCount(after: playback.current?.id, settings: settings)
+        case .artists: return catalog.artists.count
+        case .albums(let artist): return catalog.albums(for: artist).count
+        case .pick: return allTracks.count
+        case .nextSong:
+            let hasCurrent = playback.current.map { lookup[$0.id] != nil } ?? false
+            return allTracks.count - (hasCurrent ? 1 : 0)
+        case .playlists, .assign: return settings.lists.count + 1
+        default: return choices.count
+        }
     }
 
     var insideAlbum: Bool {
@@ -77,7 +87,15 @@ extension PrototypeModel {
             return item.albumTitle + " · " + item.credit
         }
         if editor != nil { return String(symbols[cursor]) }
-        if panel != nil, choices.indices.contains(cursor) { return choices[cursor].text }
+        if panel == .artists, catalog.artists.indices.contains(cursor) { return catalog.artists[cursor] }
+        if case .pick = panel, allTracks.indices.contains(cursor) {
+            let track = allTracks[cursor]
+            return track.title + " · " + track.artist
+        }
+        if panel != nil {
+            let rows = choices
+            if rows.indices.contains(cursor) { return rows[cursor].text }
+        }
         return actionTrack?.title ?? "Добавить музыку"
     }
 
@@ -91,6 +109,8 @@ extension PrototypeModel {
         case .lyrics: "Текст песни"
         case .queue: movingSong == nil ? "Далее" : "Перемещение"
         case .nextSong: "Играть следующей"
+        case .pins: "Закреплено"
+        case .collection(let pin): pinTitle(pin)
         case .artists: "Исполнители"
         case .albums(let artist): artist ?? "Альбомы"
         case .home: "Меню"
@@ -100,7 +120,7 @@ extension PrototypeModel {
         case .pick: "Выбор песен"
         case .manage(let id), .deleteList(let id): listName(id)
         case .edit(.search): "Поиск"
-        case .edit(.create): "Новый плейлист"
+        case .edit(.create), .edit(.queue): "Новый плейлист"
         case .edit(.rename): "Название"
         case nil: inPlayer ? "Плеер" : collectionTitle
         }
@@ -124,6 +144,11 @@ extension PrototypeModel {
         let mix = LibraryChoice(settings.shuffle ? "Перемешивание вкл." : "Перемешивание выкл.", "shuffle", .shuffle)
         let loop = LibraryChoice("Повтор · " + settings.loop.rawValue, settings.loop == .one ? "repeat.1" : "repeat", .loop)
         switch panel {
+        case .collection(let pin):
+            return [.init(isPinned(pin) ? "Открепить" : "Закрепить", "pin", .pin(pin)),
+                    .init("Открыть", pin.icon, .filter(pinSource(pin)))]
+        case .pins:
+            return pinnedCollections.map { .init(pinTitle($0), $0.icon, .filter(pinSource($0))) }
         case .nextSong:
             return allTracks.filter { $0.id != playback.current?.id }.map {
                 .init($0.title + " · " + $0.artist, "text.insert", .playNext($0.id))
@@ -141,6 +166,10 @@ extension PrototypeModel {
                 .init("Избранное", "heart", .filter(.favorites)),
                 .init("Плейлисты", "music.note.square.stack", .show(.playlists))
             ]
+            if !pinnedCollections.isEmpty { rows.insert(.init("Закреплено", "pin", .show(.pins)), at: 1) }
+            if let pin = LibraryPin(filter) {
+                rows.append(.init(isPinned(pin) ? "Открепить" : "Закрепить", "pin", .pin(pin)))
+            }
             rows.append(.init("Воспроизведение", "play.circle", .show(.playback)))
             rows.append(.init("Настройки", "gearshape", .show(.more)))
             if case .playlist(let id) = filter { rows.append(.init("Добавить песни", "plus", .show(.pick(id)))) }
@@ -179,7 +208,9 @@ extension PrototypeModel {
                       .membership(id, song.id))
             }
         case .manage(let id):
-            return [.init("Переименовать", "pencil", .show(.edit(.rename(id)))),
+            let pin = LibraryPin.playlist(id)
+            return [.init(isPinned(pin) ? "Открепить" : "Закрепить", "pin", .pin(pin)),
+                    .init("Переименовать", "pencil", .show(.edit(.rename(id)))),
                     .init("Удалить плейлист", "trash", .show(.deleteList(id)), destructive: true)]
         case .track(let id):
             let favorite = settings.favorites.contains(id)
@@ -263,6 +294,9 @@ extension PrototypeModel {
                 catalogTab = .playlists
                 catalogPaths[.playlists] = [.playlist(list.id)]
             } else if track == nil { browse(.playlist(list.id)) } else { present(nil) }
+        case .queue(let ids):
+            guard saveQueuePlaylist(name: value, songs: ids) != nil else { return }
+            back()
         case .rename(let id):
             guard !value.isEmpty, let i = settings.lists.firstIndex(where: { $0.id == id }) else { return }
             settings.lists[i].name = value
@@ -288,6 +322,7 @@ extension PrototypeModel {
 
     func perform(_ action: LibraryChoice.Action) {
         switch action {
+        case .pin(let pin): togglePin(pin)
         case .portraits:
             settings.onlinePortraits = settings.onlinePortraits == false
             save()
@@ -341,6 +376,7 @@ extension PrototypeModel {
         case .removeList(let id):
             let cover = settings.lists.first { $0.id == id }?.coverKey
             settings.lists.removeAll { $0.id == id }
+            settings.pins?.removeAll { $0 == .playlist(id) }
             if let cover { Task { await library.discardPlaylistCover(cover) } }
             if queue.source == .playlist(id) { queue.source = .all }
             save()

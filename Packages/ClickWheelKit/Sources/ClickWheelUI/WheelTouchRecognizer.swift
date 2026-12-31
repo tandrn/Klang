@@ -76,7 +76,7 @@ final class WheelTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelega
                            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
 
     private func activeCount(_ event: UIEvent) -> Int {
-        event.allTouches?.filter { $0.phase != .ended && $0.phase != .cancelled }.count ?? 0
+        event.allTouches?.count(where: { $0.phase != .ended && $0.phase != .cancelled }) ?? 0
     }
 
     private func radius(_ view: UIView) -> Double {

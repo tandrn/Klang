@@ -16,6 +16,8 @@ struct LibrarySettings: Codable {
         var next: Self { self == .off ? .all : self == .all ? .one : .off }
     }
 
+    var pins: [LibraryPin]?
+    var lyricsOffsets: [String: Double]?
     var listening: Listening?
     var favorites: Set<String> = []
     var lists: [Playlist] = []
@@ -31,6 +33,7 @@ struct LibrarySettings: Codable {
     var loop = Loop.off
 
     mutating func remove(_ id: String) {
+        lyricsOffsets?[id] = nil
         listening?.entries[id] = nil
         randomOrder?.removeAll { $0 == id }
         favorites.remove(id)
@@ -85,11 +88,21 @@ struct PlayQueue: Codable {
     private var inserted = Set<String>()
     private var edited = false
 
+    private func upcomingSlices(after current: String?, settings: LibrarySettings)
+        -> (tail: ArraySlice<String>, wrapped: ArraySlice<String>) {
+        guard let current, let index = order.firstIndex(of: current) else { return (order[...], []) }
+        let wraps = settings.loop == .all && !settings.shuffle
+        return (order.dropFirst(index + 1), wraps ? order.prefix(index) : [])
+    }
+
+    func upcomingCount(after current: String?, settings: LibrarySettings) -> Int {
+        let slices = upcomingSlices(after: current, settings: settings)
+        return slices.tail.count + slices.wrapped.count
+    }
+
     func upcoming(after current: String?, settings: LibrarySettings) -> [String] {
-        guard let current, let index = order.firstIndex(of: current) else { return order }
-        var result = Array(order.dropFirst(index + 1))
-        if settings.loop == .all && !settings.shuffle { result += order.prefix(index) }
-        return result
+        let slices = upcomingSlices(after: current, settings: settings)
+        return Array(slices.tail) + slices.wrapped
     }
 
     mutating func playNext(_ id: String, after current: String) {

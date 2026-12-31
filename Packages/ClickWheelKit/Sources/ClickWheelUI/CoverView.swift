@@ -6,17 +6,37 @@ struct CoverView: View {
     let root: URL
     var small = false
 
+    private struct Request: Equatable {
+        let url: URL
+        let generation: Int
+    }
+
+    @State private var loaded: (request: Request, image: UIImage?)?
+
     var body: some View {
+        let cache = ArtworkCache.shared
+        let url = track.artworkURL(in: root, small: small)
+        let request = Request(url: url, generation: cache.generation)
+        let image = loaded?.request == request ? loaded?.image : cache.cached(url)
+        // A tile changes resolution as it moves through the center. Keep the
+        // same track visible in either direction until the new image is ready.
+        let preview = image ?? cache.cached(track.artworkURL(in: root, small: !small))
         Color.clear.aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let cover = track.artwork(in: root, small: small) {
-                    Image(uiImage: cover).resizable().scaledToFill()
+                if let preview {
+                    Image(uiImage: preview).resizable().scaledToFill()
                 } else {
                     RecordView()
                 }
             }
             .clipShape(.rect(cornerRadius: small ? 6 : 12))
-            .accessibilityHidden(true)
+            .task(id: request) {
+                guard loaded?.request != request else { return }
+                let result = await cache.load(url, generation: request.generation)
+                guard !Task.isCancelled, request.generation == cache.generation else { return }
+                loaded = (request, result)
+            }
+            .onDisappear { loaded = nil }
     }
 }
 

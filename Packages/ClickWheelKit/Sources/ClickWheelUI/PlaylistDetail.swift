@@ -91,6 +91,7 @@ struct PlaylistDetail: View {
                             .accessibilityIdentifier("addSongs")
                     }
                     Menu("Изменить плейлист", systemImage: "ellipsis") {
+                        LibraryPinButton(model: model, pin: .playlist(id))
                         if !songs.isEmpty {
                             Button("Изменить порядок", systemImage: "arrow.up.arrow.down") { setEditing(true) }
                         }

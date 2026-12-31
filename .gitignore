@@ -4,3 +4,11 @@ DerivedData/
 xcuserdata/
 *.xcresult
 .swiftpm/
+
+# Local verification evidence: machine paths, runtime IDs and screen recordings.
+# Sources and concise public verification status are versioned separately.
+.agent/evidence/
+Verification/Handoff/
+Verification/Klang*.png
+Verification/Klang*.md
+Verification/Klang*.csv

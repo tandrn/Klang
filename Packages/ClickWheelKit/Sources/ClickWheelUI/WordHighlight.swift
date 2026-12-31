@@ -40,8 +40,10 @@ struct WordHighlight: View {
 
     let playback: Playback
     let words: [TimedLine.Word]
+    var offset: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    @Environment(\.scenePhase) private var phase
     @Environment(\.playbackMotionActive) private var motionActive
 
     var body: some View {
@@ -49,8 +51,8 @@ struct WordHighlight: View {
             let part = Text(verbatim: entry.element.text).customAttribute(Marker(index: entry.offset))
             return Text("\(text)\(part)")
         }
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : 1.0 / 60, paused: !motionActive || !playback.playing)) { _ in
-            label.textRenderer(Sweep(words: words, time: playback.elapsed, reduced: reduced))
+        TimelineView(.animation(minimumInterval: reduced ? 0.1 : nil, paused: phase != .active || !motionActive || !playback.playing)) { _ in
+            label.textRenderer(Sweep(words: words, time: LyricsTiming.lyricsTime(elapsed: playback.elapsed, offset: offset), reduced: reduced))
         }
         .accessibilityLabel(words.map(\.text).joined())
     }

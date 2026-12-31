@@ -33,10 +33,7 @@ struct LibraryPanelView: View {
                         .frame(maxWidth: .infinity)
                 }
                 if splitLyrics {
-                    Button { model.requestLyrics() } label: {
-                        Image(systemName: "doc.badge.plus").frame(width: 30, height: 30)
-                    }
-                    .accessibilityLabel("Заменить текст")
+                    LyricsOptionsMenu(model: model)
                 }
                 if !model.modern && model.panel == .playlists {
                     Color.clear.frame(width: 44, height: 1).accessibilityHidden(true)
@@ -116,6 +113,13 @@ struct LibraryPanelView: View {
                                 .accessibilityLabel(item.text)
                                 .accessibilityAddTraits(selected ? .isSelected : [])
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    if case .filter(let source) = item.action, let pin = LibraryPin(source) {
+                                        LibraryPinButton(model: model, pin: pin)
+                                    } else if model.panel == .artists, case .show(.albums(let name)) = item.action, let name {
+                                        LibraryPinButton(model: model, pin: .artist(LibraryPin.artistKey(name)))
+                                    }
+                                }
                                 .id(index)
                             }
                         }
@@ -139,6 +143,10 @@ struct WheelTextEditor: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            if case .queue(let ids) = editor {
+                Text("Текущая песня и далее: \(ids.count). Порядок сохранится.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             TextField(editor == .search ? "Песня, артист или альбом" : "Название плейлиста", text: $model.draft)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("libraryInput")
@@ -175,7 +183,7 @@ struct WheelTextEditor: View {
                     Button(["АБВ", "ABC", "123"][model.alphabet]) { model.apply(.next) }
                     Spacer()
                     Button(editor == .search ? "Найти" : "Готово") { model.apply(.playPause) }
-                        .buttonStyle(.glassProminent)
+                        .modifier(ProminentActionStyle())
                 }
                 .buttonStyle(.glass)
                 .controlSize(.large)

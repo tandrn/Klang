@@ -9,8 +9,10 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     private(set) var playing = false
     private(set) var position = 0.0
     var error: String?
-    var onStarted: ((String) -> Void)?
-    @ObservationIgnored private var pendingStart = false
+    var onQualified: ((String) -> Void)?
+    @ObservationIgnored private(set) var progress = ListenProgress()
+    @ObservationIgnored private var segmentStart: Double?
+    @ObservationIgnored private var thresholdTask: Task<Void, Never>?
     var gainMode = GainMode(rawValue: UserDefaults.standard.string(forKey: "gainMode") ?? "") ?? .off {
         didSet {
             UserDefaults.standard.set(gainMode.rawValue, forKey: "gainMode")
@@ -36,8 +38,11 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         return min(duration, position + ProcessInfo.processInfo.systemUptime - clockAnchor)
     }
 
-    func start(_ track: Track, root: URL, restoring seconds: Double? = nil) {
-        pendingStart = true
+    func start(_ track: Track, root: URL, restoring seconds: Double? = nil,
+               progress: ListenProgress = ListenProgress()) {
+        endSegment(at: elapsed)
+        self.progress = progress
+        clockAnchor = nil
         file = track.file(in: root)
         activeID = nil
         playing = false
@@ -76,7 +81,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     func play() {
         guard let file, !playing else { return }
         if !registered { registerControls() }
-        if position >= duration { position = 0; pendingStart = true }
+        if position >= duration { position = 0; progress = ListenProgress() }
         playing = true
         clockAnchor = nil
         revision += 1
@@ -89,11 +94,8 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
                 guard revision == request, let id else { return }
                 activeID = id
                 clockAnchor = ProcessInfo.processInfo.systemUptime
-                if pendingStart, let current {
-                    pendingStart = false
-                    onStarted?(current.id)
-                }
                 if sequence != seekSequence { seek(position) }
+                else { beginSegment(at: start) }
                 publish()
             } catch {
                 guard revision == request else { return }
@@ -103,9 +105,43 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    // Sleep until the earliest possible threshold, then verify the decoder position.
+    private func beginSegment(at start: Double) {
+        guard !progress.counted, duration.isFinite, duration > 0 else { return }
+        segmentStart = start
+        let request = revision, sequence = seekSequence
+        let delay = max(0.1, progress.remaining(duration))
+        thresholdTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, let time = await self.session.time(revision: request),
+                  self.revision == request, self.seekSequence == sequence,
+                  !Task.isCancelled else { return }
+            self.sampleProgress(at: time)
+            self.beginSegment(at: time)
+        }
+    }
+
+    func sampleProgress(at time: Double) {
+        guard let segmentStart, let current, time > segmentStart else { return }
+        self.segmentStart = time
+        if progress.record(from: segmentStart, to: time, duration: duration) {
+            thresholdTask?.cancel()
+            self.segmentStart = nil
+            onQualified?(current.id)
+        }
+    }
+
+    private func endSegment(at time: Double?) {
+        thresholdTask?.cancel()
+        thresholdTask = nil
+        if let time { sampleProgress(at: time) }
+        segmentStart = nil
+    }
+
     func pause() {
         resumeAfterInterruption = false
         position = elapsed
+        endSegment(at: position)
         activeID = nil
         playing = false
         clockAnchor = nil
@@ -118,6 +154,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
 
     func seek(_ seconds: Double, continuous: Bool = false) {
         guard current != nil, seconds.isFinite else { return }
+        endSegment(at: elapsed)
         position = min(max(seconds, 0), max(0, duration - 0.01))
         seekSequence += 1
         onSeek?()
@@ -133,6 +170,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
                     return
                 }
                 position = actual
+                beginSegment(at: actual)
                 clockAnchor = ProcessInfo.processInfo.systemUptime
                 publish()
             }
@@ -154,6 +192,7 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
         let id = ObjectIdentifier(player)
         Task { @MainActor [weak self] in
             guard let self, self.activeID == id else { return }
+            self.endSegment(at: flag ? self.duration : nil)
             self.activeID = nil
             self.playing = false
             self.position = self.duration

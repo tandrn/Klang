@@ -7,8 +7,16 @@ struct Playhead: View {
 
     @Environment(\.playbackMotionActive) private var motionActive
 
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.displayScale) private var displayScale
+    @State private var width: CGFloat = 0
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: motionActive && playback.playing ? 0.25 : 3600)) { context in
+        let running = phase == .active && motionActive && playback.playing && draft == nil
+        let interval = KlangMotion.playheadInterval(duration: playback.duration, pixels: width * displayScale,
+                                                   reduced: reduced)
+        TimelineView(.animation(minimumInterval: interval, paused: !running)) { context in
             let time = draft ?? playback.elapsed
             let duration = max(0.01, playback.duration)
             VStack(spacing: 0) {
@@ -19,6 +27,7 @@ struct Playhead: View {
                         self.draft = nil
                     }
                 }) { Text("Позиция") }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .tint(.primary)
                 .accessibilityIdentifier("seek")
                 .accessibilityValue(clock(time))
@@ -36,7 +45,7 @@ struct Playhead: View {
                 .foregroundStyle(.primary.opacity(0.8))
             }
             .task(id: Int(context.date.timeIntervalSinceReferenceDate / 2)) {
-                if motionActive && draft == nil { await playback.synchronize() }
+                if running { await playback.synchronize() }
             }
         }
         .onChange(of: playback.current?.id) { draft = nil }

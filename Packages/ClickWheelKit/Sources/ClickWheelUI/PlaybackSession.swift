@@ -5,6 +5,7 @@ private struct PlaybackSession: Codable {
     let queue: PlayQueue
     let track: String
     let position: Double
+    let progress: ListenProgress?
 }
 
 extension PrototypeModel {
@@ -27,7 +28,9 @@ extension PrototypeModel {
             try? FileManager.default.removeItem(at: sessionURL)
             return
         }
-        let state = PlaybackSession(queue: queue, track: current.id, position: playback.elapsed)
+        let position = playback.elapsed
+        playback.sampleProgress(at: position)
+        let state = PlaybackSession(queue: queue, track: current.id, position: position, progress: playback.progress)
         do { try JSONEncoder().encode(state).write(to: sessionURL, options: .atomic) }
         catch { notice = "Не удалось сохранить позицию воспроизведения." }
     }
@@ -46,7 +49,8 @@ extension PrototypeModel {
         if case .snapshot = filter { filter = .all }
         listMode = filter != .all
         restoreSelection(song)
-        playback.start(song, root: library.root, restoring: saved.position)
+        playback.start(song, root: library.root, restoring: saved.position,
+                       progress: saved.progress ?? ListenProgress())
         playerVisible = true
     }
 }

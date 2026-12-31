@@ -10,7 +10,7 @@ struct PlayingIndicator: View {
 
     var body: some View {
         let animated = motionActive && playing && !reduced && phase == .active
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated)) { tick in
+        TimelineView(.animation(paused: !animated)) { tick in
             let time = tick.date.timeIntervalSinceReferenceDate
             HStack(spacing: 2) {
                 ForEach(0..<5) { bar in

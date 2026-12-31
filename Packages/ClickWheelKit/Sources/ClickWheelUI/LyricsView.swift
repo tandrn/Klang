@@ -12,6 +12,7 @@ struct LyricsView: View {
     @State private var active: Int?
     @State private var touching = false
     @State private var visibleLine: Int?
+    @State private var reflowing = false
 
     var body: some View {
         let trackID = model.playback.current?.id
@@ -30,6 +31,7 @@ struct LyricsView: View {
             message = nil
             loadedTrackID = nil
             touching = false
+            reflowing = false
             active = nil
             model.lines = []
             model.lyricIndex = 0
@@ -55,13 +57,8 @@ struct LyricsView: View {
                     do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
                     continue
                 }
-                let time = model.playback.elapsed
-                var low = 0, high = model.lines.count
-                while low < high {
-                    let mid = low + (high - low) / 2
-                    if model.lines[mid].time <= time { low = mid + 1 } else { high = mid }
-                }
-                let index = low == 0 ? nil : low - 1
+                let index = LyricsTiming.activeLine(in: model.lines, elapsed: model.playback.elapsed,
+                                                    offset: model.lyricsOffset(for: id))
                 if active != index { active = index }
                 if !model.browsingLyrics, model.lyricIndex != (index ?? 0) { model.lyricIndex = index ?? 0 }
                 do { try await Task.sleep(for: .milliseconds(model.playback.playing ? 50 : 180)) } catch { return }
@@ -79,7 +76,7 @@ struct LyricsView: View {
                         Button("Повторить поиск") { retry += 1 }.buttonStyle(.glass)
                     }
                     Button("Выбрать LRC или TTML", systemImage: "plus") { model.requestLyrics() }
-                        .buttonStyle(.glassProminent).padding()
+                        .modifier(ProminentActionStyle()).padding()
                 }
             } else {
                 transcript(lines)
@@ -94,43 +91,61 @@ struct LyricsView: View {
     private func transcript(_ lines: [TimedLine]) -> some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(lines.enumerated(), id: \.offset) { index, line in
-                        Button {
-                            guard line.time >= 0 else { return }
-                            model.playback.seek(line.time)
-                            model.browsingLyrics = false
-                            active = index
-                            model.lyricIndex = index
-                        } label: {
-                            Group {
-                                if index == active, let words = line.words, !words.isEmpty {
-                                    WordHighlight(playback: model.playback, words: words)
-                                } else {
-                                    Text(verbatim: line.text)
+                // Exact heights keep the reading anchor stable when multi-line lyrics reflow.
+                // Keep unusually long transcripts lazy to bound layout work.
+                let rows = ForEach(lines.enumerated(), id: \.offset) { index, line in
+                    Button {
+                        guard line.time >= 0 else { return }
+                        model.playback.seek(LyricsTiming.seekTime(for: line, offset: model.lyricsOffset(for: model.playback.current?.id ?? "")))
+                        model.browsingLyrics = false
+                        active = index
+                        model.lyricIndex = index
+                    } label: {
+                        Group {
+                            if index == active, let words = line.words, !words.isEmpty {
+                                WordHighlight(playback: model.playback, words: words, offset: model.lyricsOffset(for: model.playback.current?.id ?? ""))
+                            } else {
+                                Text(verbatim: line.text)
+                            }
+                        }
+                            .font(model.fullLyrics ? .title.bold() : split ? .title2.bold() : .title3.bold())
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.vertical, model.fullLyrics ? 9 : 4)
+                            .foregroundStyle(Color.primary.opacity(line.time < 0 || index == active ? 1 : 0.53))
+                            .animation(reduced ? nil : .easeInOut(duration: 0.26), value: index == active)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(line.time >= 0)
+                    .accessibilityLabel(line.text)
+                    .accessibilityAddTraits(index == active ? .isSelected : [])
+                    .id(index)
+                }
+                Group {
+                    if lines.count <= 120 {
+                        VStack(alignment: .leading, spacing: 0) { rows }.scrollTargetLayout()
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 0) { rows }
+                            .scrollTargetLayout()
+                            // A different type scale invalidates the lazy height estimates.
+                            // Keep the scroller and reading state outside this identity.
+                            .id(model.fullLyrics)
+                            .transition(.identity)
+                            .transaction { transaction in
+                                if reflowing {
+                                    transaction.animation = nil
+                                    transaction.disablesAnimations = true
                                 }
                             }
-                                .font(model.fullLyrics ? .title.bold() : split ? .title2.bold() : .title3.bold())
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(nil)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .padding(.vertical, model.fullLyrics ? 9 : 4)
-                                .foregroundStyle(Color.primary.opacity(line.time < 0 || index == active ? 1 : 0.53))
-                                .animation(reduced ? nil : .easeInOut(duration: 0.26), value: index == active)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .allowsHitTesting(line.time >= 0)
-                        .accessibilityLabel(line.text)
-                        .accessibilityAddTraits(index == active ? .isSelected : [])
-                        .id(index)
                     }
                 }
-                .scrollTargetLayout()
                 .padding(.horizontal, model.fullLyrics ? 26 : 20)
                 .padding(.vertical, 16)
             }
+            .accessibilityIdentifier("lyricsTranscript")
             .scrollIndicators(.hidden)
             .scrollPosition(id: $visibleLine, anchor: .center)
             .onChange(of: visibleLine) { _, value in
@@ -138,15 +153,37 @@ struct LyricsView: View {
             }
             .onChange(of: model.fullLyrics) {
                 touching = false
-                center(model.lyricIndex, reader)
+                reflowing = true
+                center(model.lyricIndex, reader, animated: false)
+            }
+            // Recenter when rotation or expansion changes the transcript viewport.
+            .onScrollGeometryChange(for: CGSize.self) { geometry in
+                geometry.containerSize
+            } action: { _, _ in
+                touching = false
+                reflowing = true
+                center(model.lyricIndex, reader, animated: false)
+            }
+            // Lazy rows refine their estimated heights after the viewport reflows.
+            // Keep the reading anchor until that layout settles, without moving
+            // the scroll view while the user is dragging or decelerating.
+            .onScrollGeometryChange(for: CGSize.self) { geometry in
+                geometry.contentSize
+            } action: { _, _ in
+                guard reflowing, !touching else { return }
+                center(model.lyricIndex, reader, animated: false)
             }
             .onChange(of: split) { _, _ in
                 touching = false
-                center(model.lyricIndex, reader)
+                reflowing = true
+                center(model.lyricIndex, reader, animated: false)
             }
             .onScrollPhaseChange { _, phase in
                 touching = phase == .interacting || phase == .decelerating
-                if phase == .interacting { model.browsingLyrics = true }
+                if phase == .interacting {
+                    reflowing = false
+                    model.browsingLyrics = true
+                }
             }
             .onAppear {
                 var settled = Transaction(animation: nil)
@@ -154,10 +191,14 @@ struct LyricsView: View {
                 withTransaction(settled) { reader.scrollTo(model.lyricIndex, anchor: .center) }
             }
             .onChange(of: model.lyricIndex) { _, value in
-                if !touching { center(value, reader) }
+                if !touching {
+                    reflowing = false
+                    center(value, reader)
+                }
             }
             .onChange(of: model.browsingLyrics) { _, browsing in
                 if !browsing {
+                    reflowing = false
                     let target = active ?? 0
                     if model.lyricIndex == target { center(target, reader) }
                     else { model.lyricIndex = target }
@@ -172,9 +213,11 @@ struct LyricsView: View {
         }
     }
 
-    private func center(_ index: Int, _ reader: ScrollViewProxy) {
+    private func center(_ index: Int, _ reader: ScrollViewProxy, animated: Bool = true) {
         guard !model.closingLyrics else { return }
-        withAnimation(reduced ? nil : .smooth(duration: model.browsingLyrics ? 0.2 : 0.45)) {
+        var transaction = Transaction(animation: reduced || !animated ? nil : .smooth(duration: model.browsingLyrics ? 0.2 : 0.45))
+        transaction.disablesAnimations = reduced || !animated
+        withTransaction(transaction) {
             reader.scrollTo(index, anchor: .center)
         }
     }
@@ -201,9 +244,7 @@ struct LyricsView: View {
                 MarqueeText(model.playback.current?.title ?? "").font(.subheadline.bold())
                     .frame(maxWidth: .infinity)
             }
-            Button { model.requestLyrics() } label: {
-                Image(systemName: "doc.badge.plus").frame(width: 30, height: 30)
-            }.accessibilityLabel("Заменить текст")
+            LyricsOptionsMenu(model: model)
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)

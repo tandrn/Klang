@@ -152,11 +152,13 @@ struct ModernPlayer: View {
                     HStack(spacing: wide ? 4 : 16) {
                         Button { model.present(.lyrics) } label: {
                             Image(systemName: "quote.bubble").frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }.accessibilityLabel("Текст песни").accessibilityIdentifier("lyrics")
                         RoutePicker().frame(width: 44, height: 44)
                         SleepControl(model: model, identifier: "playerSleepTimer")
                         Button { model.present(.queue) } label: {
                             Image(systemName: "list.bullet").frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }.accessibilityLabel("Далее").accessibilityIdentifier("queue")
                     }
                     .font(.title3)
