@@ -61,6 +61,7 @@ public struct PrototypeScreen: View {
             .animation(reduceMotion ? KlangMotion.fade : KlangMotion.panel, value: model.modern)
         }
         .background { WheelPalette(scheme).body.ignoresSafeArea() }
+        .background { DisplayRefresh(active: scenePhase == .active).allowsHitTesting(false) }
         .tint(scheme == .dark ? .white : .black)
         .ignoresSafeArea(.keyboard, edges: model.modern ? [] : .bottom)
         .sheet(isPresented: Binding(get: { model.modern && model.panel == .queue }, set: { shown in
@@ -71,6 +72,13 @@ public struct PrototypeScreen: View {
         .sheet(item: $model.pickingSongs) { list in
             PlaylistPicker(model: model, listID: list.id)
                 .tint(scheme == .dark ? .white : .black)
+        }
+        .sheet(item: $model.lyricsTimingSong) { song in
+            LyricsTimingEditor(model: model, song: song)
+                .tint(scheme == .dark ? .white : .black)
+        }
+        .onChange(of: model.playback.current?.id) { _, id in
+            if model.lyricsTimingSong?.id != id { model.lyricsTimingSong = nil }
         }
         .sheet(isPresented: $folder.presented) { FolderSheet(model: model) }
         .sheet(isPresented: $download.presented) { DownloadSheet(model: model) }
@@ -181,12 +189,25 @@ public struct PrototypeScreen: View {
                     .transition(.opacity)
             }
             HStack(spacing: 0) {
-                if split, let track = model.playback.current {
-                    LandscapeTransport(model: model, track: track)
+                // Keep the column host stable so the transcript never changes
+                // identity. Remove hidden controls from both UIKit and accessibility.
+                if model.panel == .lyrics, let track = model.playback.current {
+                    ZStack {
+                        if split {
+                            LandscapeTransport(model: model, track: track)
+                                .transition(.opacity)
+                        }
+                    }
+                        .environment(\.playbackMotionActive, split && !model.closingLyrics)
                         .frame(width: size.width * 0.41)
-                        .transition(.opacity)
+                        .frame(width: split ? size.width * 0.41 : 0)
+                        .clipped()
+                        .opacity(split ? 1 : 0)
+                        .allowsHitTesting(split)
+                        .accessibilityHidden(!split)
                 }
                 display(split: split)
+                    .clipped()
             }
             .padding(.top, inset.top + (edgeToEdge ? top : 0))
             .padding(.bottom, inset.bottom + (edgeToEdge ? bottom : 0))
@@ -206,8 +227,8 @@ public struct PrototypeScreen: View {
             .frame(maxWidth: wide || edgeToEdge ? size.width : 450)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(motion, value: wide)
-        .animation(motion, value: edgeToEdge)
+        // Let rotation use the system layout transaction. A separate animation
+        // for geometry changes makes the transcript lag behind its new column.
         .animation(motion, value: expanded)
     }
 
@@ -293,7 +314,7 @@ public struct PrototypeScreen: View {
             else {
                 Button("По ссылке", systemImage: "link") { model.download.presented = true }
                 Button("Добавить из «Файлов»", systemImage: "plus") { model.perform(.importFiles) }
-                    .buttonStyle(.glassProminent)
+                    .modifier(ProminentActionStyle())
                     .controlSize(.large)
                     .accessibilityIdentifier("import")
                 Button("Настройки", systemImage: "gearshape") { model.present(.more) }

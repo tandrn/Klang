@@ -3,7 +3,7 @@ import XCTest
 @MainActor
 final class WheelInteractionTests: XCTestCase {
     private func capture(_ name: String, _ app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: name.hasPrefix("Wide") ? XCUIScreen.main.screenshot() : app.screenshot())
+        let attachment = XCTAttachment(screenshot: (name.hasPrefix("Wide") || name.hasPrefix("LyricsRotation")) ? XCUIScreen.main.screenshot() : app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -36,7 +36,7 @@ final class WheelInteractionTests: XCTestCase {
         #endif
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launchArguments = ["-WheelUITest", "-Shelf", "-ShortListen"]
         app.launch()
         XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 10))
         app.buttons["song-0"].tap()
@@ -48,7 +48,8 @@ final class WheelInteractionTests: XCTestCase {
         app.buttons["До конца песни"].firstMatch.tap()
         app.buttons["Закрыть"].firstMatch.tap()
         app.buttons["history"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["catalogSong-0"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["catalogSong-0"].exists)
+        XCTAssertTrue(app.buttons["catalogSong-0"].waitForExistence(timeout: 16))
         capture("History", app)
         app.tabBars.buttons["Плейлисты"].firstMatch.tap()
         app.buttons["smart-calendar.badge.plus"].firstMatch.tap()
@@ -520,6 +521,48 @@ final class WheelInteractionTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["trackTitle"].label, "Полдень")
     }
 
+    func testSearchDismissesKeyboardForPlayer() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 10))
+        app.buttons["song-0"].tap()
+        let mini = app.buttons["miniPlayer"]
+        XCTAssertTrue(mini.waitForExistence(timeout: 4))
+        mini.coordinate(withNormalizedOffset: .init(dx: 0.25, dy: 0.5)).tap()
+        let minimize = app.buttons["minimize"]
+        let cover = app.descendants(matching: .any)["modernCover"]
+        XCTAssertTrue(minimize.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        let expandedFrame = cover.frame
+        minimize.tap()
+        XCTAssertTrue(mini.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        app.tabBars.buttons["Поиск"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("Мята")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 4))
+        app.buttons["song-0"].tap()
+        XCTAssertTrue(minimize.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(cover.wait(for: \.frame, toEqual: expandedFrame, timeout: 4))
+        capture("SearchPlayerExpanded", app)
+        minimize.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, "Мята")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        mini.coordinate(withNormalizedOffset: .init(dx: 0.25, dy: 0.5)).tap()
+        XCTAssertTrue(minimize.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(cover.wait(for: \.frame, toEqual: expandedFrame, timeout: 4))
+    }
+
     func testModernSwitch() async throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")
@@ -842,6 +885,97 @@ final class WheelInteractionTests: XCTestCase {
         XCTAssertTrue(first.isHittable)
     }
 
+    func testModernLyricsRotation() async throws {
+        try checkLyricsRotation(modern: true, veryLong: false)
+    }
+
+    func testModernLongLyricsRotation() throws {
+        try checkLyricsRotation(modern: true, veryLong: true)
+    }
+
+    func testClassicLongLyricsRotation() throws {
+        try checkLyricsRotation(modern: false, veryLong: true)
+    }
+
+    private func checkLyricsRotation(modern: Bool, veryLong: Bool) throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Lyrics", veryLong ? "-VeryLongLyrics" : "-LongLyrics"]
+        if modern { app.launchArguments.append("-Shelf") }
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        if modern {
+            XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 10))
+            app.buttons["song-0"].tap()
+            let mini = app.buttons["miniPlayer"]
+            XCTAssertTrue(mini.waitForExistence(timeout: 4))
+            let toggle = app.buttons["miniToggle"]
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 4))
+            if toggle.label == "Пауза" { toggle.tap() }
+            XCTAssertEqual(toggle.label, "Воспроизвести")
+            mini.coordinate(withNormalizedOffset: .init(dx: 0.25, dy: 0.5)).tap()
+        } else {
+            XCTAssertTrue(app.buttons["activeCover"].waitForExistence(timeout: 10))
+            app.buttons["activeCover"].tap()
+            let toggle = app.buttons["toggle"]
+            if toggle.label == "Пауза" { toggle.tap() }
+            XCTAssertEqual(toggle.label, "Воспроизвести")
+        }
+        let lyrics = app.buttons["lyrics"]
+        XCTAssertTrue(lyrics.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        lyrics.tap()
+        let first = app.buttons["Первая строка"]
+        XCTAssertTrue(first.waitForExistence(timeout: 4))
+
+        let transcript = app.scrollViews["lyricsTranscript"]
+        for expanded in [false, true] {
+            if expanded { app.buttons["expandLyrics"].tap() }
+            XCTAssertTrue(transcript.wait(for: \.isHittable, toEqual: true, timeout: 4))
+            for _ in 0..<(veryLong ? 8 : 1) { transcript.swipeUp() }
+            let follow = app.buttons["followLyrics"]
+            XCTAssertTrue(follow.waitForExistence(timeout: 4))
+            let middle = transcript.frame.midY
+            let readingLabel = try XCTUnwrap(transcript.buttons.allElementsBoundByIndex.filter(\.isHittable).min {
+                abs($0.frame.midY - middle) < abs($1.frame.midY - middle)
+            }).label
+            let reading = transcript.buttons[readingLabel]
+
+            for orientation: UIDeviceOrientation in [.landscapeLeft, .portrait, .landscapeRight, .portrait] {
+                XCUIDevice.shared.orientation = orientation
+                XCTAssertTrue(reading.wait(for: \.isHittable, toEqual: true, timeout: 4))
+                XCTAssertTrue(follow.exists)
+                let landscape = orientation == .landscapeLeft || orientation == .landscapeRight
+                if landscape && !expanded {
+                    XCTAssertTrue(app.buttons["landscapeNext"].isHittable)
+                } else {
+                    XCTAssertTrue(app.buttons["landscapeNext"].waitForNonExistence(timeout: 3))
+                    XCTAssertFalse(app.buttons["landscapeToggle"].exists)
+                }
+                assertLyricsRowsDoNotOverlap(transcript)
+                capture("LyricsRotation-\(expanded)-\(orientation.rawValue)", app)
+            }
+            // Changing the presentation must preserve manual reading as well.
+            for _ in 0..<2 {
+                app.buttons["expandLyrics"].tap()
+                XCTAssertTrue(reading.wait(for: \.isHittable, toEqual: true, timeout: 4))
+                XCTAssertTrue(follow.exists)
+            }
+            follow.tap()
+            XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        }
+    }
+
+    private func assertLyricsRowsDoNotOverlap(_ transcript: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let frames = transcript.buttons.allElementsBoundByIndex.filter(\.isHittable)
+            .map(\.frame).sorted { $0.minY < $1.minY }
+        for (previous, next) in zip(frames, frames.dropFirst()) {
+            XCTAssertLessThanOrEqual(previous.maxY, next.minY + 1, "Lyrics rows overlap", file: file, line: line)
+        }
+    }
+
     func testLandscapeLyrics() async throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")
@@ -864,13 +998,28 @@ final class WheelInteractionTests: XCTestCase {
         XCTAssertTrue(app.buttons["Первая строка"].waitForExistence(timeout: 4))
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
         capture("WideLyrics", app)
-        app.buttons["Следующий"].tap()
+        let next = app.buttons["landscapeNext"]
+        XCTAssertTrue(next.isHittable)
+        next.tap()
         XCTAssertTrue(app.buttons["Другой трек"].waitForExistence(timeout: 4))
-        app.buttons["expandLyrics"].tap()
-        XCTAssertTrue(app.buttons["Следующий"].waitForNonExistence(timeout: 3))
+        let transcript = app.scrollViews["lyricsTranscript"]
+        let splitWidth = transcript.frame.width
+        let expand = app.buttons["expandLyrics"]
+        expand.tap()
+        XCTAssertEqual(expand.label, "Свернуть")
+        XCTAssertTrue(next.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["landscapePrevious"].exists)
+        XCTAssertFalse(app.buttons["landscapeToggle"].exists)
+        XCTAssertGreaterThan(transcript.frame.width, splitWidth)
+        XCTAssertTrue(app.buttons["Другой трек"].isHittable)
         XCUIDevice.shared.orientation = .landscapeRight
         try await Task.sleep(for: .milliseconds(850))
         capture("WideFull", app)
+        XCTAssertFalse(next.exists)
+        expand.tap()
+        XCTAssertEqual(expand.label, "На весь экран")
+        XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.buttons["landscapePrevious"].isHittable)
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(app.buttons["Другой трек"].waitForExistence(timeout: 4))
     }
@@ -945,6 +1094,161 @@ final class WheelInteractionTests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["wheel"].value as? String, "Полдень")
     }
 
+    func testLyricsTimingTrackChange() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf", "-Lyrics", "-SwitchLyrics", "-ShortFirstTrack"]
+        app.launch()
+        XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["song-1"].exists)
+        app.buttons["song-0"].tap()
+        let mini = app.buttons["miniPlayer"]
+        XCTAssertTrue(mini.waitForExistence(timeout: 4))
+        mini.coordinate(withNormalizedOffset: .init(dx: 0.25, dy: 0.5)).tap()
+        let lyrics = app.buttons["lyrics"]
+        XCTAssertTrue(lyrics.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        lyrics.tap()
+        XCTAssertTrue(app.buttons["expandLyrics"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Первая строка"].waitForExistence(timeout: 4))
+        app.buttons["lyricsOptions"].tap()
+        app.buttons["Сдвиг текста"].tap()
+        let stepper = app.steppers["lyricsOffset"]
+        XCTAssertTrue(stepper.waitForExistence(timeout: 4))
+        stepper.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.buttons["Другой трек"].waitForExistence(timeout: 20))
+        XCTAssertFalse(stepper.exists)
+        app.buttons["lyricsOptions"].tap()
+        app.buttons["Сдвиг текста"].tap()
+        XCTAssertTrue(stepper.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["resetLyricsOffset"].isEnabled)
+        capture("StageOne-Timing-NewTrack", app)
+    }
+
+    func testModernConveniences() throws {
+        try checkConveniences(modern: true)
+    }
+
+    func testClassicConveniences() throws {
+        try checkConveniences(modern: false)
+    }
+
+    private func checkConveniences(modern: Bool) throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Lyrics"] + (modern ? ["-Shelf"] : [])
+        app.launch()
+        if modern {
+            XCTAssertTrue(app.buttons["song-0"].waitForExistence(timeout: 10))
+            app.buttons["song-0"].tap()
+            let toggle = app.buttons["miniToggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+            if toggle.label == "Пауза" { toggle.tap() }
+            app.buttons["miniQueue"].tap()
+        } else {
+            XCTAssertTrue(app.buttons["activeCover"].waitForExistence(timeout: 10))
+            app.buttons["activeCover"].tap()
+            let toggle = app.buttons["toggle"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+            if toggle.label == "Пауза" { toggle.tap() }
+            app.buttons["queue"].tap()
+        }
+        let save = app.buttons["saveQueuePlaylist"]
+        XCTAssertTrue(save.waitForExistence(timeout: 4))
+        save.tap()
+        let input = app.textFields["libraryInput"]
+        XCTAssertTrue(input.waitForExistence(timeout: 4))
+        input.tap()
+        input.typeText("Saved queue\n")
+        XCTAssertTrue(save.waitForExistence(timeout: 4))
+        capture("StageOne-Queue-\(modern)", app)
+        app.buttons["Закрыть"].tap()
+        if modern {
+            app.tabBars.buttons["Плейлисты"].tap()
+            let list = app.buttons.matching(identifier: "playlistLink")
+                .matching(NSPredicate(format: "label CONTAINS %@", "Saved queue")).firstMatch
+            for _ in 0..<4 where !list.exists { app.swipeUp() }
+            XCTAssertTrue(list.waitForExistence(timeout: 4))
+            list.tap()
+            XCTAssertTrue(app.buttons["catalogSong-0"].waitForExistence(timeout: 4))
+            app.buttons["playlistMenu"].tap()
+            app.buttons["togglePin"].tap()
+            app.tabBars.buttons["Медиатека"].tap()
+            XCTAssertTrue(app.buttons["pinnedCollection"].firstMatch.waitForExistence(timeout: 4))
+            capture("StageOne-Pins-Modern", app)
+            app.buttons["miniPlayer"].coordinate(withNormalizedOffset: .init(dx: 0.25, dy: 0.5)).tap()
+        } else {
+            let wheel = app.descendants(matching: .any)["wheel"]
+            wheel.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.14)).tap()
+            app.buttons["libraryMenu"].tap()
+            app.buttons["Плейлисты"].tap()
+            XCTAssertTrue(app.buttons["Saved queue"].waitForExistence(timeout: 4))
+            app.buttons["Saved queue"].tap()
+            app.buttons["libraryMenu"].tap()
+            app.buttons["Закрепить"].tap()
+            app.buttons["Закреплено"].tap()
+            XCTAssertTrue(app.buttons["Saved queue"].waitForExistence(timeout: 4))
+            capture("StageOne-Pins-Classic", app)
+            app.buttons["Закрыть"].tap()
+            app.buttons["nowPlaying"].tap()
+        }
+        let lyrics = app.buttons["lyrics"]
+        XCTAssertTrue(lyrics.waitForExistence(timeout: 4))
+        lyrics.tap()
+        XCTAssertTrue(app.buttons["Первая строка"].waitForExistence(timeout: 4))
+        app.buttons["lyricsOptions"].tap()
+        app.buttons["Сдвиг текста"].tap()
+        let stepper = app.steppers["lyricsOffset"]
+        XCTAssertTrue(stepper.waitForExistence(timeout: 4))
+        let reset = app.buttons["resetLyricsOffset"]
+        XCTAssertFalse(reset.isEnabled)
+        stepper.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(reset.isEnabled)
+        let savedValue = stepper.value as? String
+        XCTAssertNotNil(savedValue)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(stepper.waitForExistence(timeout: 4))
+        XCTAssertEqual(stepper.value as? String, savedValue)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(stepper.waitForExistence(timeout: 4))
+        XCTAssertEqual(stepper.value as? String, savedValue)
+        capture("StageOne-Timing-\(modern)", app)
+        app.buttons["Готово"].tap()
+        app.terminate()
+        app.launchArguments = ["-WheelUITest", "-Resume"]
+        app.launch()
+        XCTAssertTrue(lyrics.waitForExistence(timeout: 10))
+        lyrics.tap()
+        XCTAssertTrue(app.buttons["Первая строка"].waitForExistence(timeout: 4))
+        app.buttons["lyricsOptions"].tap()
+        app.buttons["Сдвиг текста"].tap()
+        XCTAssertTrue(stepper.waitForExistence(timeout: 4))
+        XCTAssertEqual(stepper.value as? String, savedValue)
+        XCTAssertTrue(reset.isEnabled)
+        reset.tap()
+        XCTAssertFalse(reset.isEnabled)
+        app.buttons["Готово"].tap()
+        app.buttons["Закрыть"].tap()
+        if modern {
+            app.buttons["minimize"].tap()
+            app.tabBars.buttons["Медиатека"].tap()
+            XCTAssertTrue(app.buttons["pinnedCollection"].firstMatch.waitForExistence(timeout: 4))
+        } else {
+            let wheel = app.descendants(matching: .any)["wheel"]
+            wheel.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.14)).tap()
+            app.buttons["libraryMenu"].tap()
+            app.buttons["Закреплено"].tap()
+            XCTAssertTrue(app.buttons["Saved queue"].waitForExistence(timeout: 4))
+        }
+    }
+
     func testQueue() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")
@@ -970,12 +1274,14 @@ final class WheelInteractionTests: XCTestCase {
         let first = app.cells.element(boundBy: 0)
         let second = app.cells.element(boundBy: 1)
         let grip = CGVector(dx: 0.972, dy: 0.5)
-        second.coordinate(withNormalizedOffset: grip).press(forDuration: 0.45,
-            thenDragTo: first.coordinate(withNormalizedOffset: .init(dx: 0.972, dy: 0.25)))
+        second.coordinate(withNormalizedOffset: grip).press(forDuration: 0.65,
+            thenDragTo: first.coordinate(withNormalizedOffset: .init(dx: 0.972, dy: 0.25)),
+            withVelocity: .slow, thenHoldForDuration: 0.4)
         capture("Dragged", app)
         XCTAssertLessThan(app.buttons["Перевал · Анна Вальц"].frame.minY, app.buttons["Полдень · Мята"].frame.minY)
-        first.coordinate(withNormalizedOffset: grip).press(forDuration: 0.45,
-            thenDragTo: second.coordinate(withNormalizedOffset: .init(dx: 0.972, dy: 0.75)))
+        first.coordinate(withNormalizedOffset: grip).press(forDuration: 0.65,
+            thenDragTo: second.coordinate(withNormalizedOffset: .init(dx: 0.972, dy: 0.75)),
+            withVelocity: .slow, thenHoldForDuration: 0.4)
         XCTAssertLessThan(app.buttons["Полдень · Мята"].frame.minY, app.buttons["Перевал · Анна Вальц"].frame.minY)
         point(0.5, 0.14).tap()
         app.buttons["queue"].tap()

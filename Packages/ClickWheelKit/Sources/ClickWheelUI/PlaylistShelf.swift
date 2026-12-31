@@ -106,6 +106,7 @@ struct PlaylistShelf: View {
                 ForEach(model.settings.lists) { list in
                     PlaylistLink(model: model, list: list)
                         .contextMenu {
+                            LibraryPinButton(model: model, pin: .playlist(list.id))
                             Button("Добавить песни", systemImage: "plus") { model.present(.pick(list.id)) }
                             Button("Переименовать", systemImage: "pencil") { model.present(.edit(.rename(list.id))) }
                             Button("Удалить плейлист", systemImage: "trash", role: .destructive) {

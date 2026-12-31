@@ -17,10 +17,9 @@ struct ModernPlayhead: View {
         let width = seekFrame.width
         let editing = draft != nil
         let running = visible && phase == .active && playback.playing && !editing
-        // Sample about once per physical pixel of travel. Long tracks still
-        // update the clock within a quarter second of a change.
-        let interval = min(0.25, max(1.0 / 60, duration / max(1, width * displayScale)))
-        TimelineView(.animation(minimumInterval: reduced ? 0.25 : interval, paused: !running)) { tick in
+        let interval = KlangMotion.playheadInterval(duration: playback.duration, pixels: width * displayScale,
+                                                   reduced: reduced)
+        TimelineView(.animation(minimumInterval: interval, paused: !running)) { tick in
             let time = draft?.time ?? playback.elapsed
             let fraction = min(1, max(0, time / max(0.01, duration)))
             VStack(spacing: -6) {

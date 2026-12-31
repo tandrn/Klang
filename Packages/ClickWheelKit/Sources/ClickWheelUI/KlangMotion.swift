@@ -6,6 +6,13 @@ extension EnvironmentValues {
 }
 
 enum KlangMotion {
+    // A long track can take several frames to travel one physical pixel.
+    // Short clips can use the full refresh rate negotiated by the scene.
+    static func playheadInterval(duration: Double, pixels: CGFloat, reduced: Bool) -> TimeInterval {
+        guard !reduced, duration > 0, pixels > 0 else { return 0.25 }
+        return min(0.25, duration / pixels)
+    }
+
     static let lyrics = Animation.easeInOut(duration: 0.32)
     static let lyricsReveal: ClosedRange<CGFloat> = 0.46...1
     static let feedback = Animation.smooth(duration: 0.26)

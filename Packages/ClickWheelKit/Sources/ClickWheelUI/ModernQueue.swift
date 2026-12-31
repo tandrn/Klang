@@ -23,6 +23,11 @@ struct ModernQueue: View {
             .navigationTitle("Очередь")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Сохранить в плейлист", systemImage: "text.badge.plus") { model.beginQueuePlaylist() }
+                        .accessibilityIdentifier("saveQueuePlaylist")
+                        .disabled(model.queuePlaylistSongs.isEmpty)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Закрыть", systemImage: "xmark") { model.present(nil) }
                 }

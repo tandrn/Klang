@@ -35,7 +35,7 @@ struct ModernMiniPlayer: View {
                             let elapsed = model.playback.elapsed
                             ProgressView(value: min(1, elapsed / max(0.01, track.duration)))
                                 .progressViewStyle(.linear).tint(.primary).scaleEffect(x: 1, y: 0.55)
-                                .animation(reduced ? nil : .linear(duration: 0.45), value: elapsed)
+                                .animation(reduced ? nil : .linear(duration: 0.5), value: elapsed)
                                 .accessibilityHidden(true)
                         }
                     }

@@ -27,12 +27,15 @@ struct LandscapeTransport: View {
                 Button { model.apply(.previous) } label: {
                     Image(systemName: "backward.end.fill").frame(width: 32, height: 32)
                 }.accessibilityLabel("Предыдущий")
+                    .accessibilityIdentifier("landscapePrevious")
                 Button { model.apply(.playPause) } label: {
                     Image(systemName: model.playback.playing ? "pause.fill" : "play.fill").frame(width: 32, height: 32)
                 }.accessibilityLabel(model.playback.playing ? "Пауза" : "Воспроизвести")
+                    .accessibilityIdentifier("landscapeToggle")
                 Button { model.apply(.next) } label: {
                     Image(systemName: "forward.end.fill").frame(width: 32, height: 32)
                 }.accessibilityLabel("Следующий")
+                    .accessibilityIdentifier("landscapeNext")
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)

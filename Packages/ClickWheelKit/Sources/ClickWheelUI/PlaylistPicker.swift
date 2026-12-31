@@ -4,7 +4,6 @@ import SwiftUI
 struct PlaylistPicker: View {
     let model: PrototypeModel
     let listID: UUID
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var query = ""
@@ -50,9 +49,7 @@ struct PlaylistPicker: View {
                         Text("Добавить (\(additions.count))").contentTransition(.numericText())
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(scheme == .dark ? Color.white : Color.black)
-                    .foregroundStyle(scheme == .dark ? Color.black : Color.white)
+                    .modifier(ProminentActionStyle())
                     .controlSize(.large)
                     .accessibilityIdentifier("applySongs")
                     .padding(.horizontal, 18).padding(.vertical, 8)

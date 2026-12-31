@@ -43,6 +43,7 @@ final class PrototypeModel {
     private(set) var seekDirection = 0
 
     var lyricsTarget: String?
+    var lyricsTimingSong: Track?
     var lines: [TimedLine] = []
     var lyricIndex = 0
     var browsingLyrics = false
@@ -82,11 +83,12 @@ final class PrototypeModel {
     init(haptics: any WheelHaptics, library: MusicLibrary = MusicLibrary()) {
         self.haptics = haptics
         self.library = library
-        playback.onStarted = { [weak self] id in
+        playback.onQualified = { [weak self] id in
             guard let self else { return }
             if self.settings.listening == nil { self.settings.listening = Listening() }
             self.settings.listening?.record(id)
             self.save()
+            self.scheduleCheckpoint()
         }
         playback.onCheckpoint = { [weak self] in self?.checkpoint() }
         playback.onSeek = { [weak self] in self?.scheduleCheckpoint() }
@@ -316,8 +318,8 @@ final class PrototypeModel {
             if pressedZone == nil { cancel() }
             return
         }
-        if pressedZone == nil { stopSeek() }
-        apply(action)
+        if pressedZone == nil && holdTask != nil { stopSeek() }
+        if action != .none { apply(action) }
     }
 
     func end(_ point: WheelPoint, radius: Double, time: Double) {
@@ -425,6 +427,8 @@ final class PrototypeModel {
         case .options where panel == .queue:
             let ids = upcoming
             if ids.indices.contains(cursor) { movingSong = movingSong == nil ? ids[cursor] : nil }
+        case .options where selectedCollectionPin != nil:
+            if let pin = selectedCollectionPin { present(.collection(pin)) }
         case .menu, .options:
             if movingSong != nil { movingSong = nil } else { back() }
         case .select where panel == .queue:
@@ -437,7 +441,10 @@ final class PrototypeModel {
             if editor != nil { draft.append(symbols[cursor]) }
             else if let albums = visibleAlbums, albums.indices.contains(cursor) {
                 if case .albums(let artist) = panel { browse(.album(albums[cursor].id, artist)) }
-            } else if choices.indices.contains(cursor) { perform(choices[cursor].action) }
+            } else {
+                let rows = choices
+                if rows.indices.contains(cursor) { perform(rows[cursor].action) }
+            }
         case .playPause:
             if editor != nil { submit() }
             else { playback.playing ? playback.pause() : playback.play() }
