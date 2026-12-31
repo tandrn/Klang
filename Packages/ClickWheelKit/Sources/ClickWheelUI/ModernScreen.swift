@@ -9,6 +9,7 @@ struct ModernScreen<Backdrop: View>: View {
     @State private var motion = MiniMotion()
     @State private var swipe = CoverSwipe()
     @State private var large = CGRect.zero
+    @State private var seekFrame = CGRect.zero
     @GestureState private var dragging = false
     @State private var intent: DragIntent?
 
@@ -38,7 +39,7 @@ struct ModernScreen<Backdrop: View>: View {
                     .allowsHitTesting(!model.inPlayer)
                     .accessibilityHidden(true, isEnabled: model.inPlayer)
                 if let track = current {
-                    ModernPlayer(model: model, track: track, wide: wide, coverFrame: $large,
+                    ModernPlayer(model: model, track: track, wide: wide, coverFrame: $large, seekFrame: $seekFrame,
                                  source: small, progress: progress, swipe: swipe)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .environment(\.playbackMotionActive, (model.inPlayer || progress > 0) && !reading)
@@ -51,7 +52,7 @@ struct ModernScreen<Backdrop: View>: View {
                         }
                         .contentShape(Rectangle())
                         .simultaneousGesture(playerDrag(travel: bar.isEmpty ? proxy.size.height : bar.minY))
-                        .coordinateSpace(name: "playerSurface")
+                        .coordinateSpace(.named("playerSurface"))
                         .onChange(of: dragging) {
                             if !dragging, intent != nil { finishDrag() }
                         }
@@ -85,7 +86,10 @@ struct ModernScreen<Backdrop: View>: View {
             .onChanged { value in
                 let delta = value.translation
                 if intent == nil {
-                    if delta.height > abs(delta.width) * 1.15 {
+                    // A vertical drag starting on the time slider adjusts precision.
+                    if seekFrame.contains(value.startLocation) {
+                        intent = .ignored
+                    } else if delta.height > abs(delta.width) * 1.15 {
                         intent = .dismiss
                     } else if large.contains(value.startLocation), let track = model.playback.current {
                         intent = abs(delta.width) > abs(delta.height) ? .page(track.id) : .queue

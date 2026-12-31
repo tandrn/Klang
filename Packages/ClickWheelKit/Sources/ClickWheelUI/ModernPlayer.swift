@@ -7,6 +7,7 @@ struct ModernPlayer: View {
     let track: Track
     let wide: Bool
     @Binding var coverFrame: CGRect
+    @Binding var seekFrame: CGRect
     let source: CGRect
     let progress: CGFloat
     let swipe: CoverSwipe
@@ -62,13 +63,19 @@ struct ModernPlayer: View {
                     .accessibilityAction(named: "Открыть очередь") { model.present(.queue) }
                     .accessibilityElement(children: .contain)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .scaleEffect(model.playback.playing || reduced ? 1 : 0.91)
-                    .animation(reduced ? nil : .smooth(duration: 0.3), value: model.playback.playing)
                 VStack(spacing: wide ? 10 : 20) {
                     HStack(spacing: 12) {
                         ZStack(alignment: .leading) {
                             VStack(alignment: .leading, spacing: 4) {
-                                MarqueeText(track.title).font(.title2.bold()).accessibilityIdentifier("trackTitle")
+                                Group {
+                                    if reduced {
+                                        Text(track.title).lineLimit(2)
+                                    } else {
+                                        MarqueeText(track.title)
+                                    }
+                                }
+                                .font(.title2.bold())
+                                .accessibilityIdentifier("trackTitle")
                                 if track.artistNames.count > 1 {
                                     Menu {
                                         ForEach(track.artistNames, id: \.self) { name in
@@ -94,7 +101,8 @@ struct ModernPlayer: View {
                         .accessibilityLabel(model.isFavorite ? "Убрать из избранного" : "В избранное")
                     }
                     .modifier(FlightOpacity(progress: reveal, range: 0.24...0.66))
-                    Playhead(playback: model.playback)
+                    ModernPlayhead(playback: model.playback, seekFrame: $seekFrame)
+                        .id(track.id)
                         .modifier(FlightOpacity(progress: reveal, range: 0.38...0.77))
                     HStack(spacing: 0) {
                         Button { model.perform(.shuffle) } label: {
@@ -119,9 +127,7 @@ struct ModernPlayer: View {
                         Spacer(minLength: 0)
                         transport("Предыдущий", "backward.fill", .previous)
                         Spacer(minLength: 0)
-                        transport(model.playback.playing ? "Пауза" : "Воспроизвести",
-                                  model.playback.playing ? "pause.fill" : "play.fill", .playPause)
-                            .accessibilityIdentifier("toggle")
+                        ModernPlayButton(model: model)
                         Spacer(minLength: 0)
                         transport("Следующий", "forward.fill", .next)
                         Spacer(minLength: 0)
@@ -183,15 +189,11 @@ struct ModernPlayer: View {
     }
 
     private func transport(_ title: String, _ symbol: String, _ action: WheelAction) -> some View {
-        Button {
-            if action == .playPause { model.apply(action) }
-            else { swipe.turn(action, in: model) }
-        } label: {
+        Button { swipe.turn(action, in: model) } label: {
             Image(systemName: symbol)
-                .contentTransition(reduced ? .opacity : .symbolEffect(.replace))
-                .font(.system(size: action == .playPause ? 38 : 25, weight: .semibold))
+                .font(.system(size: 25, weight: .semibold))
                 .frame(width: 52, height: 56)
-                .animation(KlangMotion.feedback, value: symbol)
+                .contentShape(Rectangle())
         }.accessibilityLabel(title)
     }
 }

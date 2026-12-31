@@ -158,6 +158,114 @@ final class WheelInteractionTests: XCTestCase {
         XCTAssertEqual(toggle.label, "Воспроизвести")
     }
 
+    func testModernPlayback() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        app.buttons["song-0"].tap()
+        app.buttons["miniPlayer"].tap()
+        let toggle = app.buttons["toggle"]
+        let elapsed = app.staticTexts["elapsed"]
+        let slider = app.sliders["seek"]
+        let cover = app.descendants(matching: .any)["modernCover"]
+        XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertEqual(toggle.label, "Пауза")
+        let area = cover.frame
+        capture("ModernPlaying", app)
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Воспроизвести")
+        let paused = elapsed.label
+        capture("ModernPaused", app)
+        XCTAssertEqual(area, cover.frame)
+        XCTAssertEqual(elapsed.label, paused)
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Пауза")
+        toggle.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        XCTAssertEqual(toggle.label, "Воспроизвести")
+        func point(_ x: CGFloat) -> XCUICoordinate {
+            slider.coordinate(withNormalizedOffset: .init(dx: x, dy: 0.5))
+        }
+        func position() throws -> Int {
+            let parts = elapsed.label.split(separator: ":").compactMap { Int($0) }
+            XCTAssertEqual(parts.count, 2)
+            return try XCTUnwrap(parts.first) * 60 + XCTUnwrap(parts.last)
+        }
+        XCTAssertGreaterThanOrEqual(slider.frame.height, 44)
+        point(0.12).press(forDuration: 0.18, thenDragTo: point(0.68), withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertEqual(toggle.label, "Воспроизвести")
+        XCTAssertEqual(elapsed.label, "0:52")
+        XCTAssertEqual(app.staticTexts["remaining"].label, "−0:25")
+        XCTAssertEqual(slider.value as? String, elapsed.label)
+        capture("ModernSeek", app)
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Пауза")
+        point(0.69).press(forDuration: 0.18, thenDragTo: point(0.3), withVelocity: .slow, thenHoldForDuration: 0.32)
+        XCTAssertEqual(toggle.label, "Пауза")
+        XCTAssertEqual(try position(), 23, accuracy: 4)
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Воспроизвести")
+        point(0.50).tap()
+        XCTAssertEqual(elapsed.label, "0:38")
+        let fine = point(0.81).withOffset(.init(dx: 0, dy: 146))
+        point(0.50).press(forDuration: 0.12, thenDragTo: fine, withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertTrue(toggle.isHittable)
+        let selected = try position()
+        XCTAssertEqual(selected, 51, accuracy: 3)
+        XCTAssertEqual(toggle.label, "Воспроизвести")
+        XCTAssertEqual(slider.value as? String, elapsed.label)
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Пауза")
+        let resumed = (2...4).map { "0:\(selected + $0)" }
+        let advances = expectation(for: NSPredicate(format: "label IN %@", resumed), evaluatedWith: elapsed)
+        wait(for: [advances], timeout: 5)
+    }
+
+    func testModernSeekContinuity() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf", "-LongLabels"]
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.buttons["song-0"].tap()
+        app.buttons["miniToggle"].tap()
+        app.buttons["miniPlayer"].tap()
+        let elapsed = app.staticTexts["elapsed"]
+        let slider = app.sliders["seek"]
+        let toggle = app.buttons["toggle"]
+        let cover = app.descendants(matching: .any)["modernCover"]
+        XCTAssertTrue(slider.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        slider.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0.5)).tap()
+        XCTAssertEqual(elapsed.label, "0:46")
+        cover.swipeDown()
+        XCTAssertTrue(app.buttons["miniPlayer"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.buttons["miniToggle"].label, "Воспроизвести")
+        app.buttons["miniPlayer"].tap()
+        XCTAssertTrue(slider.waitForExistence(timeout: 3))
+        XCTAssertEqual(elapsed.label, "0:46")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(slider.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertLessThan(cover.frame.maxX, slider.frame.minX)
+        XCTAssertEqual(elapsed.label, "0:46")
+        let start = slider.coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0.5))
+        let end = slider.coordinate(withNormalizedOffset: .init(dx: 0.20, dy: 0.5))
+        start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        XCTAssertEqual(elapsed.label, "0:15")
+        XCTAssertEqual(toggle.label, "Воспроизвести")
+        XCTAssertEqual(app.staticTexts["trackTitle"].label, "До самого последнего маяка")
+        capture("WideModernSeek", app)
+        cover.swipeLeft()
+        XCTAssertEqual(cover.value as? String, "Перевал")
+        XCTAssertEqual(toggle.label, "Пауза")
+        XCTAssertTrue(["0:00", "0:01", "0:02"].contains(elapsed.label))
+    }
+
     func testModernCoverPaging() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")

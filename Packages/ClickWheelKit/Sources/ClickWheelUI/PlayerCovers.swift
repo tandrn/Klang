@@ -14,7 +14,8 @@ struct PlayerCovers: View {
     var body: some View {
         let center = reduced ? 0 : swipe.page
         let shift = queueIndex == nil ? 0 : swipe.translation / (target.width + PlayerCoverFlight.gap)
-        Strip(covers: self, center: center, position: CGFloat(center) - min(1, max(-1, shift)))
+        Strip(covers: self, center: center, lifted: reduced || model.playback.playing,
+              position: CGFloat(center) - min(1, max(-1, shift)))
             .animation(reduced ? nil : KlangMotion.track, value: swipe.page)
     }
 
@@ -28,6 +29,7 @@ struct PlayerCovers: View {
     @Animatable fileprivate struct Strip: View {
         let covers: PlayerCovers
         let center: Int
+        let lifted: Bool
         var position: CGFloat
 
         var body: some View {
@@ -43,7 +45,8 @@ struct PlayerCovers: View {
                         }
                         .animation(KlangMotion.fade, value: track.id)
                         .modifier(PlayerCoverFlight(source: covers.source, target: covers.target, progress: covers.progress,
-                                                    pageOffset: CGFloat(index) - position))
+                                                    lift: lifted ? 1 : 0, pageOffset: CGFloat(index) - position))
+                        .animation(covers.reduced ? nil : KlangMotion.playback, value: lifted)
                         .transition(.identity)
                     }
                 }

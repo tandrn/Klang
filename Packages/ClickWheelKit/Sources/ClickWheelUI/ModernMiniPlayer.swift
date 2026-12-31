@@ -51,9 +51,7 @@ struct ModernMiniPlayer: View {
             Button { model.perform(.favorite(track.id)) } label: {
                 icon(favorite ? "heart.fill" : "heart")
             }.accessibilityLabel(favorite ? "Убрать из избранного" : "В избранное")
-            Button { model.apply(.playPause) } label: {
-                icon(model.playback.playing ? "pause.fill" : "play.fill")
-            }.accessibilityLabel(model.playback.playing ? "Пауза" : "Воспроизвести").accessibilityIdentifier("miniToggle")
+            ModernPlayButton(model: model, compact: true)
             Button { model.apply(.next) } label: {
                 icon("forward.fill")
             }.accessibilityLabel("Следующий")
@@ -83,7 +81,6 @@ struct ModernMiniPlayer: View {
         .padding(.horizontal, 14).padding(.vertical, 6)
         .animation(KlangMotion.content, value: track.id)
         .animation(reduced ? nil : KlangMotion.feedback, value: favorite)
-        .animation(reduced ? nil : KlangMotion.feedback, value: model.playback.playing)
     }
 
     @ViewBuilder private func label(_ text: String) -> some View {

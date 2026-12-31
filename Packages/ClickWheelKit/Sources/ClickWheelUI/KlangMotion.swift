@@ -13,6 +13,9 @@ enum KlangMotion {
     static let panel = Animation.smooth(duration: 0.4)
     static let player = Animation.spring(duration: 0.48, bounce: 0)
     static let track = Animation.spring(duration: 0.36, bounce: 0)
+    static let playback = Animation.spring(duration: 0.42, bounce: 0)
+    static let press = Animation.smooth(duration: 0.16)
+    static let scrub = Animation.spring(duration: 0.24, bounce: 0)
     static let fade = Animation.easeInOut(duration: 0.18)
 }
 
