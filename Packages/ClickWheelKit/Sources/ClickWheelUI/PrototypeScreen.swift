@@ -49,11 +49,10 @@ public struct PrototypeScreen: View {
                         .transition(.opacity)
                 } else if !model.modernBase {
                     layout(proxy)
-                        .modifier(FlightOpacity(progress: model.closingLyrics ? 0 : 1, range: reduceMotion ? 0...1 : 0.32...1))
+                        .modifier(FlightOpacity(progress: model.closingLyrics ? 0 : 1, range: KlangMotion.lyricsReveal))
                         .offset(y: model.closingLyrics && !reduceMotion ? 12 : 0)
                         .allowsHitTesting(!model.closingLyrics)
-                        .transition(reduceMotion ? .opacity : .asymmetric(
-                            insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity))
+                        .transition(panelTransition)
                         .zIndex(1)
                 }
             }
@@ -210,6 +209,13 @@ public struct PrototypeScreen: View {
         .animation(motion, value: wide)
         .animation(motion, value: edgeToEdge)
         .animation(motion, value: expanded)
+    }
+
+    private var panelTransition: AnyTransition {
+        if model.modern && model.inPlayer && model.panel == .lyrics {
+            return .lyricsEntrance(reduced: reduceMotion)
+        }
+        return reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity)
     }
 
     private func display(split: Bool) -> some View {

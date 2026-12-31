@@ -49,5 +49,33 @@ final class QueueTests: XCTestCase {
         queue.changeShuffle(source, current: "c", shuffle: false)
         XCTAssertEqual(queue.order, ["a","b","c","d"])
     }
+
+    func testArtworkPreviewMatchesManualSkipWithoutChangingQueue() {
+        var settings = LibrarySettings()
+        settings.shuffle = true
+        settings.loop = .one
+        var queue = PlayQueue()
+        XCTAssertNil(queue.adjacent(to: nil, step: 1))
+        for count in [1, 2, 5] {
+            queue.rebuild(Array(songs.prefix(count)), current: "a", shuffle: true)
+            if count > 2 { queue.playNext("d", after: "a") }
+            let order = queue.order
+            XCTAssertEqual(queue.adjacent(to: 0, step: -1), order.last)
+            XCTAssertEqual(queue.adjacent(to: count - 1, step: 1), "a")
+            XCTAssertEqual(queue.adjacent(to: 0, step: -count * 2 - 1), order.last)
+            if count > 2 { XCTAssertEqual(queue.adjacent(to: 0, step: 1), "d") }
+            for (index, id) in order.enumerated() {
+                for step in [-1, 1] {
+                    let preview = queue.adjacent(to: index, step: step)
+                    XCTAssertEqual(preview, queue.target(current: id, step: step, automatic: false, settings: settings))
+                }
+            }
+            XCTAssertEqual(queue.order, order)
+            XCTAssertEqual(queue.target(current: order.last, step: 1, automatic: true, settings: settings), order.last)
+            settings.loop = .off
+            XCTAssertNil(queue.target(current: order.last, step: 1, automatic: true, settings: settings))
+            settings.loop = .one
+        }
+    }
 }
 #endif

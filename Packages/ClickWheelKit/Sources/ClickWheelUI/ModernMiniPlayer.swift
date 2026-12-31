@@ -29,8 +29,8 @@ struct ModernMiniPlayer: View {
                         .modifier(FlightOpacity(progress: reduced ? 1 : 1 - progress, range: 0.97...0.99))
                         .animation(reduced ? nil : KlangMotion.player, value: model.inPlayer)
                     VStack(alignment: .leading, spacing: 3) {
-                        MarqueeText(track.title).font(.body.weight(.semibold))
-                        MarqueeText(track.artist).font(.subheadline).foregroundStyle(.secondary)
+                        label(track.title).font(.body.weight(.semibold))
+                        label(track.artist).font(.subheadline).foregroundStyle(.secondary)
                         TimelineView(.periodic(from: .now, by: motionActive && model.playback.playing ? 0.5 : 3600)) { _ in
                             let elapsed = model.playback.elapsed
                             ProgressView(value: min(1, elapsed / max(0.01, track.duration)))
@@ -45,6 +45,7 @@ struct ModernMiniPlayer: View {
                 .offset(x: shift.width)
                 .contentShape(Rectangle())
             }
+            .accessibilityLabel("\(track.title), \(track.artist.isEmpty ? track.credit : track.artist)")
             .accessibilityIdentifier("miniPlayer")
             .padding(.trailing, 4)
             Button { model.perform(.favorite(track.id)) } label: {
@@ -83,6 +84,12 @@ struct ModernMiniPlayer: View {
         .animation(KlangMotion.content, value: track.id)
         .animation(reduced ? nil : KlangMotion.feedback, value: favorite)
         .animation(reduced ? nil : KlangMotion.feedback, value: model.playback.playing)
+    }
+
+    @ViewBuilder private func label(_ text: String) -> some View {
+        // Horizontal scrolling inside this button would compete with skipping.
+        if reduced { Text(text).lineLimit(1) }
+        else { MarqueeText(text) }
     }
 
     private var swipe: some Gesture {

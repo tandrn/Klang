@@ -158,6 +158,90 @@ final class WheelInteractionTests: XCTestCase {
         XCTAssertEqual(toggle.label, "Воспроизвести")
     }
 
+    func testModernCoverPaging() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        app.buttons["song-0"].tap()
+        app.buttons["miniPlayer"].tap()
+        let cover = app.descendants(matching: .any)["modernCover"]
+        let title = app.staticTexts["trackTitle"]
+        let album = app.buttons["playerAlbum"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.frame.contains(cover.frame), "Обложка выходит за экран: \(cover.frame)")
+        XCTAssertEqual(cover.frame.width, cover.frame.height, accuracy: 1)
+
+        func drag(from x: CGFloat, by distance: CGFloat) {
+            let start = cover.coordinate(withNormalizedOffset: .init(dx: x, dy: 0.5))
+            start.press(forDuration: 0.08, thenDragTo: start.withOffset(.init(dx: distance, dy: 0)),
+                        withVelocity: .slow, thenHoldForDuration: 0.32)
+        }
+
+        drag(from: 0.55, by: -32)
+        XCTAssertEqual(title.label, "Прилив")
+        drag(from: 0.85, by: -cover.frame.width * 0.58)
+        XCTAssertEqual(title.label, "Перевал")
+        XCTAssertEqual(album.label, "Атлас")
+        XCTAssertEqual(cover.value as? String, title.label)
+        capture("NextCover", app)
+        drag(from: 0.15, by: cover.frame.width * 0.5)
+        XCTAssertEqual(title.label, "Прилив")
+        cover.swipeRight(velocity: .fast)
+        XCTAssertEqual(title.label, "Тишина")
+        cover.swipeLeft(velocity: .fast)
+        XCTAssertEqual(title.label, "Прилив")
+        app.buttons["Предыдущий"].firstMatch.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        XCTAssertEqual(title.label, "Поздний поезд")
+        XCTAssertEqual(album.label, "Город")
+        capture("RapidCoverChange", app)
+        cover.swipeUp()
+        XCTAssertTrue(app.navigationBars["Очередь"].waitForExistence(timeout: 3))
+        app.buttons["Закрыть"].firstMatch.tap()
+        cover.swipeDown()
+        let mini = app.buttons["miniPlayer"]
+        XCTAssertTrue(mini.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        XCTAssertTrue(mini.label.contains("Поздний поезд"), mini.label)
+    }
+
+    func testTwoSongCoverPaging() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator fixtures only")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-WheelUITest", "-Shelf"]
+        app.launch()
+        app.tabBars.buttons["Плейлисты"].tap()
+        let pair = app.buttons.matching(identifier: "playlistLink")
+            .matching(NSPredicate(format: "label CONTAINS %@", "В наушниках")).firstMatch
+        XCTAssertTrue(pair.waitForExistence(timeout: 4))
+        pair.tap()
+        app.buttons["Слушать"].firstMatch.tap()
+        app.buttons["miniToggle"].tap()
+        app.buttons["miniPlayer"].tap()
+        let cover = app.descendants(matching: .any)["modernCover"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 4))
+        let start = cover.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.08, thenDragTo: start.withOffset(.init(dx: 32, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0.25)
+        XCTAssertEqual(app.buttons["toggle"].label, "Воспроизвести")
+        XCTAssertEqual(cover.value as? String, "Прилив")
+        for _ in 0..<2 {
+            cover.swipeLeft()
+            XCTAssertEqual(cover.value as? String, "Перевал")
+            cover.swipeLeft()
+            XCTAssertEqual(cover.value as? String, "Прилив")
+            cover.swipeRight()
+            XCTAssertEqual(cover.value as? String, "Перевал")
+            cover.swipeRight()
+            XCTAssertEqual(cover.value as? String, "Прилив")
+        }
+    }
+
     func testMiniGestures() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Simulator fixtures only")

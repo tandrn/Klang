@@ -7,11 +7,31 @@ extension EnvironmentValues {
 
 enum KlangMotion {
     static let lyrics = Animation.easeInOut(duration: 0.32)
+    static let lyricsReveal: ClosedRange<CGFloat> = 0.46...1
     static let feedback = Animation.smooth(duration: 0.26)
     static let content = Animation.easeInOut(duration: 0.3)
     static let panel = Animation.smooth(duration: 0.4)
     static let player = Animation.spring(duration: 0.48, bounce: 0)
+    static let track = Animation.spring(duration: 0.36, bounce: 0)
     static let fade = Animation.easeInOut(duration: 0.18)
+}
+
+extension AnyTransition {
+    // The player and transcript share a background. Stagger foregrounds in
+    // both directions so the two sets of titles and buttons don't stack.
+    @MainActor static func lyricsEntrance(reduced: Bool) -> AnyTransition {
+        let reveal = AnyTransition.modifier(
+            active: FlightOpacity(progress: 0, range: KlangMotion.lyricsReveal),
+            identity: FlightOpacity(progress: 1, range: KlangMotion.lyricsReveal)
+        )
+        return .asymmetric(insertion: reduced ? reveal : reveal.combined(with: .offset(y: 12)), removal: .opacity)
+    }
+
+    // Remove the previous lettering before the new title becomes legible.
+    @MainActor static let trackLabel = AnyTransition.modifier(
+        active: FlightOpacity(progress: 0, range: 0.5...1),
+        identity: FlightOpacity(progress: 1, range: 0.5...1)
+    )
 }
 
 // Interpolate the progress itself. A Boolean opacity target would dissolve

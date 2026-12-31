@@ -148,12 +148,18 @@ struct PlayQueue: Codable {
         order += shuffle ? additions.shuffled() : additions
     }
 
+    // Manual skips wrap in both directions and never reshuffle the queue.
+    func adjacent(to index: Int?, step: Int) -> String? {
+        guard let index, order.indices.contains(index) else {
+            return step < 0 ? order.last : order.first
+        }
+        return order[(index + step % order.count + order.count) % order.count]
+    }
+
     mutating func target(current: String?, step: Int, automatic: Bool, settings: LibrarySettings) -> String? {
         guard !order.isEmpty else { return nil }
         if automatic, settings.loop == .one { return current }
-        guard let index = order.firstIndex(where: { $0 == current }) else {
-            return step < 0 ? order.last : order.first
-        }
+        let index = order.firstIndex { $0 == current }
         if automatic && index == order.count - 1 {
             guard settings.loop == .all else { return nil }
             if settings.shuffle {
@@ -162,7 +168,7 @@ struct PlayQueue: Codable {
             }
             return order.first
         }
-        return order[(index + step + order.count) % order.count]
+        return adjacent(to: index, step: step)
     }
 }
 #endif

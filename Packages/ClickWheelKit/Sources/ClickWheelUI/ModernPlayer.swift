@@ -9,6 +9,7 @@ struct ModernPlayer: View {
     @Binding var coverFrame: CGRect
     let source: CGRect
     let progress: CGFloat
+    let swipe: CoverSwipe
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
@@ -22,10 +23,12 @@ struct ModernPlayer: View {
                 .accessibilityIdentifier("minimize")
                 Spacer(minLength: 8)
                 Button { model.navigate(.album(AlbumID(track))) } label: {
-                    MarqueeText(track.albumTitle).font(.subheadline.weight(.semibold))
-                        .id(track.albumTitle).transition(.opacity)
-                        .animation(KlangMotion.content, value: track.albumTitle)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    ZStack {
+                        MarqueeText(track.albumTitle).font(.subheadline.weight(.semibold))
+                            .id(track.albumTitle).transition(.trackLabel)
+                    }
+                    .animation(KlangMotion.feedback, value: track.albumTitle)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(track.albumTitle)
@@ -49,19 +52,18 @@ struct ModernPlayer: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("playerSurface")) } action: {
                         coverFrame = $0
                     }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .scaleEffect(model.playback.playing || reduced ? 1 : 0.91)
-                .animation(reduced ? nil : .smooth(duration: 0.3), value: model.playback.playing)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Обложка")
-                .accessibilityIdentifier("modernCover")
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 24).onEnded { value in
-                    let delta = value.translation
-                    if abs(delta.width) > abs(delta.height), abs(delta.width) > 42 {
-                        model.apply(delta.width < 0 ? .next : .previous)
-                    } else if delta.height < -55 { model.present(.queue) }
-                })
+                    .contentShape([.interaction, .accessibility], Rectangle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Обложка")
+                    .accessibilityValue(track.title)
+                    .accessibilityIdentifier("modernCover")
+                    .accessibilityAction(named: "Следующая песня") { swipe.turn(.next, in: model) }
+                    .accessibilityAction(named: "Предыдущая песня") { swipe.turn(.previous, in: model) }
+                    .accessibilityAction(named: "Открыть очередь") { model.present(.queue) }
+                    .accessibilityElement(children: .contain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .scaleEffect(model.playback.playing || reduced ? 1 : 0.91)
+                    .animation(reduced ? nil : .smooth(duration: 0.3), value: model.playback.playing)
                 VStack(spacing: wide ? 10 : 20) {
                     HStack(spacing: 12) {
                         ZStack(alignment: .leading) {
@@ -79,9 +81,9 @@ struct ModernPlayer: View {
                                 }
                             }
                             .id(track.id)
-                            .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: 5)))
+                            .transition(.trackLabel)
                         }
-                        .animation(reduced ? KlangMotion.fade : KlangMotion.content, value: track.id)
+                        .animation(KlangMotion.feedback, value: track.id)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Button { model.perform(.favorite(track.id)) } label: {
                             Image(systemName: model.isFavorite ? "heart.fill" : "heart")
@@ -181,7 +183,10 @@ struct ModernPlayer: View {
     }
 
     private func transport(_ title: String, _ symbol: String, _ action: WheelAction) -> some View {
-        Button { model.apply(action) } label: {
+        Button {
+            if action == .playPause { model.apply(action) }
+            else { swipe.turn(action, in: model) }
+        } label: {
             Image(systemName: symbol)
                 .contentTransition(reduced ? .opacity : .symbolEffect(.replace))
                 .font(.system(size: action == .playPause ? 38 : 25, weight: .semibold))
