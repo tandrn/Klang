@@ -1,21 +1,22 @@
 # Текущее состояние
 
-Обновлено: 2027-01-01, Europe/Moscow. **Контрольная версия опубликована в GitHub.**
+Обновлено: 2027-01-01, Europe/Moscow. **Main в GitHub обновлена через PR #1.**
 
 ## Последний результат
 
-- Пользователь попросил версионирование/откат и аккуратное обновление GitHub.
-  [Задача публикации](tasks/github-publication.md): branch и annotated tag проверены на remote.
-- Ветка: checkpoint/audio-foundation-2027-01-01. Метка:
-  checkpoint-2027-01-01-audio-foundation → 19abf42b76b74fa90e8dd9a326220add420ee574.
-  Шесть тематических коммитов сохраняют app, transport, history, probes, workflow и docs.
-  Следующий служебный коммит сохраняет этот итог; tag остаётся точным снимком исходников.
-- Local/remote main и modern-playback-seek сохранены:
-  fcb574f45ec5c7880e3429ce10b78ae700f0dae7. Force-push/reset/clean/stash не применялись.
-- README/CHANGELOG/ROADMAP/docs оформлены в опубликованной ветке. Главная страница
-  default main остаётся прежней до слияния. PR не создан: GitHub вернул
-  Resource not accessible by personal access token. Push ветки/tag доступен;
-  список open PR для этой ветки пуст. Не пытаться обходить ограничения доступа.
+- Публикация и обновление main завершены: [задача](tasks/github-publication.md).
+  Пользователь обновил права токена и явно разрешил слияние в main.
+- [PR #1](https://github.com/tandrn/Klang/pull/1) merged; merge commit:
+  76b0ed0f5198c161f44318ba88353f9648fd4321. Локальная рабочая ветка main обновлена fast-forward.
+  README/CHANGELOG/ROADMAP/docs теперь доступны в основной ветке GitHub.
+- В merge сохранены все тематические коммиты. Прежняя версия:
+  modern-playback-seek → fcb574f45ec5c7880e3429ce10b78ae700f0dae7.
+  Контрольная метка checkpoint-2027-01-01-audio-foundation →
+  19abf42b76b74fa90e8dd9a326220add420ee574. Обе метки сохранены.
+- PR head b0392fe44fb1784980444686036bbdeabd1e7ddf: конфликтов и unresolved threads0,
+  GitGuardian Security Checks success, pending/failed0. Служебный коммит после merge
+  обновляет только Markdown-статус; окончательная remote-сверка сохраняется локально.
+  Force-push/reset/clean/stash не применялись. Проблема прав на создание PR устранена.
 
 ## Engine и следующий этап
 
