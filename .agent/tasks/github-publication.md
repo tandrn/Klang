@@ -36,4 +36,29 @@ annotated tag, draft PR. README/CHANGELOG/VERSIONING/VERIFICATION/PR template г
 Независимое read-only ревью семи файлов завершено без P1/P2 замечаний; source hashes
 совпали. После ревью убрано устаревшее фиксированное число21 из старой инструкции
 README о simulator tests; фактические49Mac tests описаны в VERIFICATION.
-Снимок оформления и результат ревью сохранены локально; push/tag/PR ещё впереди.
+Снимок оформления и результат ревью сохранены локально. Итог публикации — ниже.
+
+## Опубликованный итог
+
+В GitHub подтверждены ветка checkpoint/audio-foundation-2027-01-01 и annotated tag
+checkpoint-2027-01-01-audio-foundation. Tag commit:
+19abf42b76b74fa90e8dd9a326220add420ee574; tag object:
+1e4ea6e0329c6ac09f890675305b804d42dd6f33. Local/remote main остались на исходном fcb574f.
+Шесть тематических коммитов опубликованы; отдельный служебный коммит сохраняет этот итог.
+Main не сливается: новый README виден в ветке checkpoint, default-страница пока прежняя.
+
+Создание draft PR через repository integration не удалось: GitHub вернул
+Resource not accessible by personal access token. Ветка уже была успешно отправлена
+самим инструментом; повторная проверка open PR для ветки вернула пустой список.
+Текст PR сохранён локально: .agent/evidence/github-publication/pr-body.md.
+Для будущего PR нужны права на создание PR; merge не выполнялся и не запрашивался.
+
+49 уникальных XCTest cases passed, generic iOS Simulator build exit0, warnings0.
+Все132source/project hashes перед публикацией совпали. Raw evidence/media не добавлены в
+индекс, рабочая папка после тематических коммитов чистая. Post-review copy delta: устаревшее
+число21 убрано из инструкции README; лишняя пустая строка EOF нормализована в
+Verification/summarize_phone_fps.py и IDEAS-REVIEW.md. Поведение исходников не менялось.
+
+Primary локально: review.json, commits.json, source-revision.json, verification-summary.json,
+remote-checkpoint.json и final-checkpoint.json в .agent/evidence/github-publication/.
+Итоговая удалённая сверка служебного коммита сохраняется в final-checkpoint.json.
