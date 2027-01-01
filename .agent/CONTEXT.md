@@ -5,12 +5,13 @@
 
 ## Текущий экспериментальный аудиопуть
 
-- Актуальное продолжение — [Klang Lab integration](tasks/device-output-integration.md);
+- Актуальный завершённый блок — [Klang Lab integration](tasks/device-output-integration.md);
   прежняя session-transfer запись относится к историческому hosted gate.
 - Общие audio sources живут в пакете, Verification использует symlinks. Default ClickWheelUI
   сохраняет прежний Playback; KLANG_DEVICE_AUDIO добавляется только в staged Lab package.
 - Пользователь разрешил закончить Lab-проверки и отправить все source changes на GitHub;
   установленный основной Klang и пользовательская медиатека исключены из выполнения.
+  Блок проверен и опубликован; следующего product scope нет. Пользователь сигналы не слушал.
   Реальные routes/background/phone interruptions, MP3, crossfade/EQ остаются отдельно.
 
 ## Требования и дизайн

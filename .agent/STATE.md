@@ -1,13 +1,15 @@
 # Текущее состояние
 
-Обновлено: 2027-01-01, Europe/Moscow. Пользователь поручил закончить и проверить текущую
-Lab-интеграцию, не трогать основной установленный Klang/медиатеку, отправить все изменения
-проекта на GitHub. [Активная задача](tasks/device-output-integration.md). AX/OpenAI отложены.
+Обновлено: 2027-01-01, Europe/Moscow. Порученный блок Klang Lab завершён, проверен
+и опубликован на GitHub; основной установленный Klang и медиатека сохранены.
+[Завершённая задача](tasks/device-output-integration.md). AX/OpenAI отложены.
 
 ## Git и сохранность
 
-- main, исходный HEAD `19e04d8f2256197480daa0d79e9ec45bb1736585`; remote main совпал с ним.
-  Проверенные рабочие изменения ещё не опубликованы; публикация поручена и завершается.
+- main: весь проверенный snapshot опубликован коммитом
+  `f1ed6fbf3c89435f68c5cdfb6f241611c772c572`; remote main сверен, дерево было чистым.
+  После него — только итоговый checkpoint памяти. Точный итоговый HEAD/remote и clean status:
+  [publication.json](evidence/device-output-final/publication.json). Force push не использован.
 - Полный вход сохранён в evidence/device-output-final/input-sources.tar.gz, input-manifest.json
   и input-tracked.patch. Прежние490transfer artifacts сохранены; user media не читали/не меняли.
 - App/Info.plist, App/WheelPrototypeApp.swift и исходный Xcode project побайтно сохранены.
@@ -37,9 +39,9 @@ Lab-интеграцию, не трогать основной установл�
 
 ## Ограничения и следующее действие
 
-- Проверить целостность исходников/документации, commit/push всех неигнорируемых изменений
-  на main без force, сверить remote SHA и чистоту дерева. Результат — в
-  evidence/device-output-final/publication.json. Нового product scope не начинать.
+- Порученный Lab-блок и публикация завершены. Все executable sources совпали с проверенным
+  manifest; JSON/Python/symlinks, 307 локальных Markdown-ссылок и staged diff проверены.
+  Следующий product scope отдельно не поручен; автоматически его не начинать.
 - Пользователь ответил «не слушал». Акустическая слышимость и полный ручной UI acceptance
   не подтверждены.
 - Не включать новый движок в основном Klang; не удалять/не читать пользовательскую медиатеку.
@@ -48,8 +50,9 @@ Lab-интеграцию, не трогать основной установл�
 
 ## Ресурсы и бюджет
 
-- Свой scratch указан в evidence/device-output-final/resource-paths.json. После экспорта
-  компактных свидетельств закрыть только свой copied Lab workspace и убрать только свой scratch.
+- Компактные primary results и Lab build metadata сохранены в evidence/device-output-final.
+  Свой copied Lab workspace закрыт, свой scratch удалён после экспорта (около 1.05 GB).
+  [Очистка](evidence/device-output-final/resource-cleanup.json). Установленный Lab сохранён.
 - Свои builds/tests и reviewer tasks завершены, live children нет. Чужие KlangQueue scratch
   и iPhone 17 Simulator PID 38150/38283 сохраняются; не закрывать чужие sessions.
 - Provider counter/остаток100turns неизвестны; compaction не означает сброс квоты.

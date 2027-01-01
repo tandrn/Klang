@@ -71,9 +71,12 @@ Mac RemoteIO compile и два review P2. Они исправлены и final s
 не подтверждены. Реальные phone interruptions/routes/Bluetooth/длительный фон, MP3,
 process-kill/power-loss, crossfade/EQ остаются отдельно. Весь этап2 не завершён.
 
-Все source/doc/memory changes подлежат commit/push по текущему поручению; ignored evidence
-и build outputs не публикуются. После push точный SHA/remote и clean status фиксируются
-в publication.json. Никакого нового product scope автоматически не начинать.
-Собственный scratch из resource-paths.json очищается только после экспорта; чужой
-KlangQueue scratch/runner38150/iPhone17Simulator и пользовательские media сохраняются.
+Все неигнорируемые source/doc/memory changes опубликованы на GitHub main коммитом
+`f1ed6fbf3c89435f68c5cdfb6f241611c772c572` (118 paths). После него — только итоговый
+checkpoint памяти; точный итоговый HEAD/remote и clean status —
+[publication.json](../evidence/device-output-final/publication.json). Ignored evidence
+и build outputs не публикуются. Нового product scope автоматически не начинать.
+Свой copied Lab workspace закрыт; свой scratch удалён после экспорта primary results,
+final-lab-package.swift и build metadata. [Очистка](../evidence/device-output-final/resource-cleanup.json).
+Чужие KlangQueue scratch/runner38150/iPhone17Simulator и пользовательские media сохранены.
 Provider counter/остаток100turns неизвестны.
