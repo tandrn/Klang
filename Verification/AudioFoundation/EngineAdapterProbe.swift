@@ -474,6 +474,7 @@ func runObservationChecks() throws -> [String] {
     return checks
 }
 
+#if !FRAME_MAPPING_PROBE && !COMMAND_FENCE_PROBE
 @main
 enum EngineAdapterProbe {
     static func main() {
@@ -504,3 +505,4 @@ enum EngineAdapterProbe {
         }
     }
 }
+#endif

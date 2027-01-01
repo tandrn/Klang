@@ -53,8 +53,12 @@ struct ListeningPage: View {
                 Button("Очистить историю", systemImage: "trash") { clearing = true }
                     .confirmationDialog("Очистить историю?", isPresented: $clearing, titleVisibility: .visible) {
                         Button("Очистить историю", role: .destructive) {
+                            #if KLANG_DEVICE_AUDIO
+                            Task { await model.clearDeviceHistory() }
+                            #else
                             model.settings.listening = nil
                             model.save()
+                            #endif
                         }
                     } message: {
                         Text("Счётчики прослушиваний обнулятся. Песни останутся в медиатеке.")

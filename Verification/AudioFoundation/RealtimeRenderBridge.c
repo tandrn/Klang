@@ -1,0 +1,1 @@
+../../Packages/ClickWheelKit/Sources/KlangHardware/RealtimeRenderBridge.c

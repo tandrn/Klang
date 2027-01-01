@@ -78,12 +78,12 @@ sample/order integrity and explicit observation loss, not realtime deadlines.
 ## Integration decisions still required
 
 The prototype's source cursor is **normalized PCM**, not encoded packets or the
-original-rate decoder domain. Production must fix a pass domain and duration and
-prove seek/restore mapping before handing these spans to History. A route change
-cannot silently change the sampleRate or frame domain of an existing pass. Keep
-the normalization rate fixed for the pass, or map conservatively using retained
-rational endpoints; round-trip, terminal frame and 75% threshold tests must decide
-the implementation. Compressed length discovered only at EOF also needs a policy.
+original-rate decoder domain. The next isolated [fixed-pass adapter](FRAME-MAPPING.md)
+now fixes a normalization rate and measured EOF length, and implements exact
+seek/restore by replaying from origin with bounded buffers. Its separate runner checks
+terminal frames, JSON restoration, source attribution and the 75% reducer. Production
+integration still needs to carry that domain into History and keep it fixed across
+actual routes; the offline reset and rate-planning checks do not verify hardware routes.
 
 Realtime output confirmation needs a post-render bridge, source-error fence,
 shared timeline for both decks, epochs for graph/route resets, and output latency
@@ -104,8 +104,11 @@ cancel that transition; after that frame it targets the incoming active token ev
 if MainActor has not applied the UI commit. Invalidating the UI snapshot alone is
 insufficient once PCM is queued. Deadline/cancellation must remove or mute obsolete
 PCM before it can render. Do not overwrite a new queue with an old prepared copy.
-The current probe observes boundaries but has no command channel or transport
-integration, so those cases remain gates for the next implementation milestone.
+The original mixed-format probe only observes boundaries. A separate
+[command/cancellation probe](COMMAND-FENCE.md) now exercises the bounded command channel,
+exact cancellation PCM fence and confirmed ACK/boundary ordering with the existing
+TransportTransition reducer. Admission, backpressure and offline confirmation limits
+are explicit; realtime/production command integration remains a later gate.
 
 ### Media deletion
 

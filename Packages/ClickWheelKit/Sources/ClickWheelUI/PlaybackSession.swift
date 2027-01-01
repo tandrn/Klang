@@ -6,6 +6,7 @@ private struct PlaybackSession: Codable {
     let track: String
     let position: Double
     let progress: ListenProgress?
+    var passID: UUID? = nil
 }
 
 extension PrototypeModel {
@@ -30,7 +31,10 @@ extension PrototypeModel {
         }
         let position = playback.elapsed
         playback.sampleProgress(at: position)
-        let state = PlaybackSession(queue: queue, track: current.id, position: position, progress: playback.progress)
+        var state = PlaybackSession(queue: queue, track: current.id, position: position, progress: playback.progress)
+        #if KLANG_DEVICE_AUDIO
+        state.passID = playback.passID
+        #endif
         do { try JSONEncoder().encode(state).write(to: sessionURL, options: .atomic) }
         catch { notice = "Не удалось сохранить позицию воспроизведения." }
     }
@@ -51,6 +55,9 @@ extension PrototypeModel {
         restoreSelection(song)
         playback.start(song, root: library.root, restoring: saved.position,
                        progress: saved.progress ?? ListenProgress())
+        #if KLANG_DEVICE_AUDIO
+        playback.passID = saved.passID
+        #endif
         playerVisible = true
     }
 }

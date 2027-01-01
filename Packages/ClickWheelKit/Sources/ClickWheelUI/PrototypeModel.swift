@@ -35,8 +35,19 @@ final class PrototypeModel {
     var catalogTab: LibraryTab?
     var catalogPaths: [LibraryTab: [CatalogRoute]] = [:]
     var filter = CollectionFilter.all
+    #if KLANG_DEVICE_AUDIO
+    @ObservationIgnored var queueRevision: UInt64 = 0
+    @ObservationIgnored var deviceStore: HistoryStore?
+    @ObservationIgnored var beforeDeviceMutation: (@MainActor () async -> Void)?
+    @ObservationIgnored var deviceDeletionFault: StagedMediaDeletion.Fault = .none
+    #endif
     var queue = PlayQueue() {
-        didSet { scheduleCheckpoint() }
+        didSet {
+            #if KLANG_DEVICE_AUDIO
+            if oldValue != queue { queueRevision &+= 1 }
+            #endif
+            scheduleCheckpoint()
+        }
     }
     @ObservationIgnored var deferredSave: Task<Void, Never>?
     @ObservationIgnored private var holdTask: Task<Void, Never>?
@@ -83,6 +94,9 @@ final class PrototypeModel {
     init(haptics: any WheelHaptics, library: MusicLibrary = MusicLibrary()) {
         self.haptics = haptics
         self.library = library
+        #if KLANG_DEVICE_AUDIO
+        playback.session.model = self
+        #endif
         playback.onQualified = { [weak self] id in
             guard let self else { return }
             if self.settings.listening == nil { self.settings.listening = Listening() }
@@ -100,6 +114,9 @@ final class PrototypeModel {
         do {
             allTracks = try await library.read()
             settings = try LibrarySettings.read(from: library.root)
+            #if KLANG_DEVICE_AUDIO
+            try await loadListeningStore()
+            #endif
             for i in allTracks.indices where (allTracks[i].metadataVersion ?? 0) < 2 {
                 if let updated = try? await library.refresh(allTracks[i]) { allTracks[i] = updated }
             }
@@ -147,7 +164,11 @@ final class PrototypeModel {
         importing = true
         defer { importing = false }
         do {
+            #if KLANG_DEVICE_AUDIO
+            try await deleteDeviceTrack(id)
+            #else
             try await library.remove(track)
+            #endif
             if playback.current?.id == id {
                 sleepTimer.set(.off, playback: playback)
                 playback.clear()
@@ -253,6 +274,17 @@ final class PrototypeModel {
         startQueued(track)
     }
 
+    func selectPlayingTrack(_ id: String) {
+        if let index = tracks.firstIndex(where: { $0.id == id }) { state.scroll(by: index - state.selection) }
+    }
+
+    #if KLANG_DEVICE_AUDIO
+    func hideDeviceTrack(_ id: String) {
+        allTracks.removeAll { $0.id == id }
+        indexAlbums()
+    }
+    #endif
+
     func startQueued(_ track: Track) {
         miniHidden = false
         let id = track.id
@@ -260,7 +292,7 @@ final class PrototypeModel {
         playback.start(track, root: library.root)
         if panel == .queue { cursor = 0 }
         clampQueueSelection()
-        if let index = tracks.firstIndex(where: { $0.id == id }) { state.scroll(by: index - state.selection) }
+        selectPlayingTrack(id)
     }
 
     private func armSeek() {

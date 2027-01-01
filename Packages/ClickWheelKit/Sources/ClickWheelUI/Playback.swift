@@ -29,18 +29,76 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private var registered = false
     @ObservationIgnored private var artwork: MPMediaItemArtwork?
+    #if KLANG_DEVICE_AUDIO
+    @ObservationIgnored let session = DevicePlaybackSession()
+    @ObservationIgnored var passID: UUID?
+    @ObservationIgnored private(set) var libraryEditing = false
+
+    func beginLibraryEdit(pausing: Bool = true) throws -> Int {
+        guard !libraryEditing else { throw History.Failure.invalid("library edit in progress") }
+        libraryEditing = true
+        if pausing { pause() }
+        return revision
+    }
+
+    func endLibraryEdit(_ admittedRevision: Int, resume: Bool) {
+        libraryEditing = false
+        if resume && revision == admittedRevision { play() }
+    }
+
+    func deviceBoundary(_ track: Track, root: URL, frame: Int64, pass: UUID, revision: Int) {
+        guard self.revision == revision, playing else { return }
+        endSegment(at: nil)
+        progress = ListenProgress()
+        passID = pass
+        file = track.file(in: root)
+        current = track
+        position = Double(frame) / 48000
+        clockAnchor = ProcessInfo.processInfo.systemUptime
+        updateMetadata(track, root: root)
+        onCheckpoint?()
+    }
+
+    func deviceEnded(revision: Int, success: Bool) {
+        guard revision == self.revision, playing else { return }
+        endSegment(at: success ? duration : nil)
+        activeID = nil
+        clockAnchor = nil
+        playing = false
+        if success {
+            position = duration
+            passID = nil
+            if let model = session.model {
+                _ = model.sleepTimer.consumeEnd(playback: self)
+            } else { onAdvance?(1, true) }
+        } else {
+            error = "Не удалось дочитать аудиофайл."
+        }
+        if !playing { pause() }
+    }
+    #else
     @ObservationIgnored private let session = AudioSessionController()
+    #endif
     @ObservationIgnored private var revision = 0
 
     var duration: Double { current?.duration ?? 0 }
     var elapsed: Double {
+        #if KLANG_DEVICE_AUDIO
+        if clockAnchor != nil, let actual = session.currentTime(revision: revision) { return actual }
+        #endif
         guard let clockAnchor, playing else { return position }
         return min(duration, position + ProcessInfo.processInfo.systemUptime - clockAnchor)
     }
 
     func start(_ track: Track, root: URL, restoring seconds: Double? = nil,
                progress: ListenProgress = ListenProgress()) {
+        #if KLANG_DEVICE_AUDIO
+        guard !libraryEditing else { return }
+        #endif
         endSegment(at: elapsed)
+        #if KLANG_DEVICE_AUDIO
+        passID = nil
+        #endif
         self.progress = progress
         clockAnchor = nil
         file = track.file(in: root)
@@ -79,6 +137,9 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
     }
 
     func play() {
+        #if KLANG_DEVICE_AUDIO
+        guard !libraryEditing else { return }
+        #endif
         guard let file, !playing else { return }
         if !registered { registerControls() }
         if position >= duration { position = 0; progress = ListenProgress() }
@@ -107,6 +168,9 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
 
     // Sleep until the earliest possible threshold, then verify the decoder position.
     private func beginSegment(at start: Double) {
+        #if KLANG_DEVICE_AUDIO
+        if session.model != nil { return } // SQLite qualifies unique confirmed frames.
+        #endif
         guard !progress.counted, duration.isFinite, duration > 0 else { return }
         segmentStart = start
         let request = revision, sequence = seekSequence

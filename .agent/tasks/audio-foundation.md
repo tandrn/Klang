@@ -1,11 +1,26 @@
 # Этап 2: аудиооснова и подробная история
 
-Обновлено: 2027-01-01, Europe/Moscow. Проектирование, same-format PCM-spike, transport
+Обновлено: 2027-01-01, Europe/Moscow. Текущее продолжение реального аудиовыхода/интеграции
+ограничено [Klang Lab](device-output-integration.md); основной установленный Klang сохранён.
+Общие источники теперь в пакете, default Playback прежний, device define только в staged Lab.
+Весь этап 2 открыт: hardware routes/background/phone interruptions, MP3, crossfade/EQ
+и полная физическая приёмка остаются отдельно. Ниже — история этапов.
+
+ Проектирование, same-format PCM-spike, transport
 gate 2 и history core/store с fake timeline завершены. Mixed codec/output
 [engine probe](engine-adapter.md) завершён с финальным ревью без новых P1/P2. **Весь этап 2 не завершён:**
 production engine/real render integration, crossfade и EQ остаются впереди.
+Следующий [fixed pass frame/seek/restore этап](frame-mapping.md) также завершён offline:
+21cases/504seek renders, PCMerror0, финальное независимое ревью без P1/P2.
+Затем [commands/cancellation fence](command-fence.md):189cases/9policy groups/error0,
+initial P2 repeated Resume исправлен, fresh final review подтвердил закрытие без новых P1/P2.
+[Confirmed spans → HistoryRecorder/SQLite](history-delivery.md) теперь завершён offline:
+20 policy cases, Mac52/history22, iOS history22, initial P2 исправлены и закрыты fresh review.
+[Staged media deletion/fault injection](media-deletion.md) также завершён opt-in/offline.
+Текущий HEAD и рабочие изменения — в STATE и
+[передаче](session-transfer.md); данные ниже исторические.
 
-## Текущая рабочая версия
+## Рабочая версия предыдущих этапов
 
 - main, HEAD fcb574f45ec5c7880e3429ce10b78ae700f0dae7, индекс пуст; commit/push нет.
 - [Transport gate 2](transport.md) сохранил 67 входных dirty-файлов и добавил четыре.
@@ -16,7 +31,8 @@ production engine/real render integration, crossfade и EQ остаются вп
   сохранены. [Текущий снимок85файлов](../evidence/current-working-tree.json),
   [engine checkpoint](../evidence/engine-adapter/checkpoint.json).
 - При передаче все83хеша engine checkpoint совпали; сохранены ещё2внешних FPS helper файла.
-  [Передача](session-transfer.md), [transfer checkpoint](../evidence/transfer-checkpoint.json).
+  [Исторический transfer checkpoint](../evidence/transfer-checkpoint.json). Текущая
+  [передача](session-transfer.md) заменяет прежние Git/resource сведения.
 - Reset/clean/stash/uninstall не выполнялись. Пользовательская медиатека не читалась,
   не копировалась и не менялась. Хеши не являются backup; нужен текущий dirty checkout.
 
@@ -96,3 +112,91 @@ Frame domain, boundary commands и staged deletion описаны в probe doc; 
 звука/haptics остаётся открытой. Своих build/test процессов и активных reviewer нет, ручного
 UI управления не было; общий runner/daemon не трогались. Свои временные сборки удалены:
 [учёт диска engine](../evidence/engine-adapter/disk-cleanup.json). Счётчик/остаток квоты неизвестны.
+
+## Confirmed render spans → durable History delivery
+
+[Ограниченный gate](history-delivery.md) завершён: actual successful offline output
+через Recorder в SQLite, sample cadence5s, ACK/boundary/EOF flush, bounded retry/buffer,
+commit receipts и отдельные applied/durable cursors. Unknown commit outcome разрешается
+idempotent retry; restore требует exact pass/media domain и SQLite revision, новый
+session/timeline и явный restart gap. Production остаётся на прежнем Playback.
+20policy cases, specific early-durable negative, fresh frame21/504 и command189/TSAN
+регрессии, Mac52/52 (history22), iOS history22/22, typecheck0. Initial review нашёл два P2;
+actual reproductions/fixes и fresh final review закрыли оба без новых actionable findings.
+См. [контракт](../../Verification/AudioFoundation/HISTORY-DELIVERY.md) и task для primary evidence.
+Staged media deletion/fault injection реализован следующим ограниченным этапом; статус ниже.
+Realtime/hardware и все непроверенные gates выше сохраняются.
+
+## Staged media deletion — ограниченный offline gate завершён
+
+[Задача и primary evidence](media-deletion.md): opt-in actor/root, bounded intent/lease
+admission, durable SQLite stages, confirmed ACK/history drain и reader release до staging,
+atomic tombstone/purge, settings cleanup/unlink, explicit retry/reopen. Production остаётся
+на прежнем Playback. Mac57/57, iOS27/27 с actual LibrarySettings, deletion8/8 +28injected
+fault scenarios, specific fence/input negatives и typecheck0. Final independent review
+закрыл P2 repeated converter-input cancellation; новых actionable findings нет.
+После final fix заново прошли history20, frame21/504, command189/9/TSAN и
+engine6/5/TSAN/same-format12; PCMerror0, expected negatives/typechecks прошли, source
+hashes совпадают. Исходники при финальных регрессиях не менялись. Завершён
+[verification contract](../../Verification/AudioFoundation/MEDIA-DELETION.md), docs/memory/checkpoint.
+Process kill/power loss, production/realtime/hardware/physical acceptance не проверены.
+Новый gate автоматически не начинать; AX и подготовка OpenAI остаются отложенными.
+
+## Hosted realtime adapter — ограниченный gate завершён
+
+[Задача и evidence](realtime-adapter.md): cached ObjC/C manual-realtime engine block,
+bounded whole output receipts, serial numeric transport owner, finite Late/full retries,
+unknown ACK/fault → atomic stop admission → quiescence → engine.stop; новый epoch
+восстанавливает явно переданную confirmed source position. Application/package source
+не менялись. Production остаётся прежним. [Контракт](../../Verification/AudioFoundation/REALTIME-ADAPTER.md).
+Actual realtime10policy groups/6codec fixtures в непрерывном графе, PCMerror0; C7groups/
+7failure modes/640000frames/30000events и actual C/ObjC/Swift host под TSAN, оба causal
+negatives, iOS26 C/ObjC compile/Swift typecheck прошли. Свежие history20/frame21+504/
+command189/9/TSAN/engine6+5/TSAN/same-format12/deletion8 regressions также прошли, inputs
+после fixes неизменны. Initial independent P2 partial-output cleanup воспроизведён с
+ненулевым lastSample и исправлен; fresh final review закрыл P2 без новых material findings.
+Следующий отдельный gate — full PlayQueue/Playback/history/media lifecycle integration
+и hardware output/clock/deadline/route/background acceptance. Не начинать автоматически;
+production activation, crossfade/EQ/MP3/fast seek/UI/physical acceptance ещё впереди.
+
+## PlayQueue / reducer + hosted realtime
+
+Пользователь поручил [изолированный gate](queue-transport.md). Реальный PlayQueue с private
+metadata и настоящий reducer/overload подключены к post-validation whole-receipt transaction
+в verification-only owner. Next/previous, shuffle/repeat, edits, seek, sleep и Busy проверены
+в20groups/6codec fixtures/error0 под TSAN;14expected primary exits/3specific negatives/
+iOS26typecheck. Fresh numeric regression18exits/10groups/6fixtures/error0/Cstress также
+прошёл; остальные predecessor manifests неизменны. Initial independent review выявил
+P2 premature sleep reset на Resume; actual reproduction/fix и causal negative сохранены.
+Fresh final independent review закрыл P2, новых material findings нет. Hosted gate завершён.
+Production и package sources не менялись. Edit/seek останавливаются на paused до явного
+refill/Resume; reserved deadline занимает единственный intent. Полная iOS/app model,
+Playback/refill orchestration, SQLite/media lifecycle и hardware/physical ещё открыты.
+
+## Изолированный decoder/refill с настоящими iOS-моделями
+
+Пользователь поручил [следующий gate](decoder-refill.md). MainActor coordinator
+компонует прежний owner с decoder actor, exact token/generation/source refill,
+bounded Full/stale completion/cancellation и invalidate→ACK→refill→Resume.
+Temporary full-package tests исполняют настоящие Track/AlbumID/CollectionFilter/
+LibrarySettings/PlayQueue/reducer без fixture shells. Final primary27/27iOS TSAN
+(18новых+9queue),6fixtures/error0 обоих channels;3new causal failed cases ожидаемы.
+Свежие queue20groups/6fixtures и realtime10groups/6fixtures/Cstress error0 также прошли.
+Initial review2P2 воспроизведены и исправлены; fresh final independent review закрыл оба
+без новых material findings. Ограниченный iOS/hosted decoder/refill gate завершён.
+Production прежний; общий SQLite/history/media lifecycle и hardware/physical не приняты.
+
+## Общий hosted history / SQLite / media lifecycle
+
+Пользователь отдельно поручил [следующий ограниченный gate](audio-lifecycle.md). Единый
+MainActor owner связывает decoder/refill и actual iOS queue с транзакционной whole-receipt
+историей, bounded staging/Recorder/SQLite и leased staged deletion. Delete queue participant
+останавливает весь isolated epoch; exact terminal commit предшествует staging. Restore
+перепроверяет media под permit до bootstrap seek/refill. Production не переключён.
+Final70/70iOS TSAN,6codec fixtures/error0; оба compiled causal negatives specific. Fresh
+history20/queue20groups/RT10groups+Cstress/typechecks прошли,53expectedstatuses/source
+hashes совпали. Два P2 startup admission/legacy consumer API воспроизведены и исправлены;
+fresh final review закрыл оба без новых material findings. Дополнительный integrated
+manual skip/silent edit → exact SQLite test закрыл coverage gap. Hosted gate завершён;
+production activation, hardware/audibility/physical, process-kill/power-loss, clocks/routes/
+background/interruptions, MP3/fast seek/crossfade/EQ остаются открыты. Следующего поручения нет.

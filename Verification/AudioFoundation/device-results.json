@@ -1,0 +1,256 @@
+{
+  "verified_on": "2027-01-01",
+  "scope": "isolated Klang Lab output/queue/history/media integration",
+  "device": "iPhone 17, iOS 27.2.1, USB, Release Lab, Speaker, 48 kHz",
+  "isolation": "com.danielzanyshov.KlangLab only; default ClickWheelUI keeps legacy Playback",
+  "physical_checks": {
+    "faults": {
+      "passed": true,
+      "executable_sha256": "97d9c5fe24b54b88366595698633dde267e42acac47842ee1bec76c57c4cb369",
+      "assertions": [
+        "KLANG_FAULTS pending tail retained; mutation refused; exact retry credit=1",
+        "KLANG_FAULTS clear serialized against play/select; newer pause preserved",
+        "KLANG_FAULTS unrelated deletion fault hidden; same graph continues",
+        "KLANG_FAULTS staged deletion recovered after rename fault; survivor preserved",
+        "KLANG_FAULTS delete then reimport identical content plays; credit=1",
+        "KLANG_FAULTS PASS"
+      ]
+    },
+    "codecs": {
+      "passed": true,
+      "executable_sha256": "97d9c5fe24b54b88366595698633dde267e42acac47842ee1bec76c57c4cb369",
+      "assertions": [
+        "KLANG_DEVICE rate=48000.0 buffer=0.01 route=[\"Speaker\"]",
+        "KLANG_DEVICE step=0 frame=16320 phase=invalidating",
+        "KLANG_DEVICE step=1 frame=17344 phase=invalidating",
+        "KLANG_DEVICE step=2 frame=12000 phase=refilling",
+        "KLANG_DEVICE seekToOutput=0.127130208 seconds",
+        "KLANG_DEVICE step=3 frame=12416 phase=playing",
+        "KLANG_DEVICE step=4 frame=48416 phase=playing",
+        "KLANG_DEVICE step=5 frame=24416 phase=playing",
+        "KLANG_DEVICE step=6 frame=96000 phase=paused",
+        "KLANG_DEVICE callbacks=421 maxFrames=480 channelsMask=3 error=0 fault=0 drained=true silenceIncludingTail=1440 internalGaps=0",
+        "KLANG_DEVICE credits=[1, 1]",
+        "KLANG_DEVICE rate=48000.0 buffer=0.01 route=[\"Speaker\"]",
+        "KLANG_DEVICE step=0 frame=16320 phase=invalidating",
+        "KLANG_DEVICE step=1 frame=17344 phase=invalidating",
+        "KLANG_DEVICE step=2 frame=8592000 phase=refilling",
+        "KLANG_DEVICE seekToOutput=0.185117542 seconds",
+        "KLANG_DEVICE step=3 frame=8592416 phase=playing",
+        "KLANG_DEVICE step=4 frame=8640000 phase=paused",
+        "KLANG_DEVICE callbacks=146 maxFrames=480 channelsMask=3 error=0 fault=0 drained=true silenceIncludingTail=1440 internalGaps=0",
+        "KLANG_DEVICE credits=[0]",
+        "KLANG_DEVICE MP3 not tested: system MP3 encoder unavailable; no authorized MP3 fixture supplied (com.apple.coreaudio.avfaudio:1718449215)",
+        "KLANG_DEVICE codecs=[\"pcm44-mono\", \"pcm96-stereo\", \"alac48-stereo\", \"flac44-stereo\", \"aac44-mono\", \"aac48-stereo\"] boundaries=5 credits=[1, 1, 1, 1, 1, 1] internalGaps=0 outputSilence=[\"107515+5\", \"107520+480\"] callbacks=225 maxFrames=480 channelsMask=3 error=0 fault=0",
+        "KLANG_DEVICE MP3 not tested: system MP3 encoder unavailable; no authorized MP3 fixture supplied (com.apple.coreaudio.avfaudio:1718449215)",
+        "KLANG_DEVICE codecs=[\"pcm44-mono\", \"pcm96-stereo\", \"alac48-stereo\", \"flac44-stereo\", \"aac44-mono\", \"aac48-stereo\"] boundaries=5 credits=[1, 1, 1, 1, 1, 1] internalGaps=0 outputSilence=[\"107515+5\", \"107520+480\"] callbacks=225 maxFrames=480 channelsMask=3 error=0 fault=0",
+        "KLANG_DEVICE MP3 not tested: system MP3 encoder unavailable; no authorized MP3 fixture supplied (com.apple.coreaudio.avfaudio:1718449215)",
+        "KLANG_DEVICE codecs=[\"pcm44-mono\", \"pcm96-stereo\", \"alac48-stereo\", \"flac44-stereo\", \"aac44-mono\", \"aac48-stereo\"] boundaries=5 credits=[1, 1, 1, 1, 1, 1] internalGaps=0 outputSilence=[\"107515+5\"] callbacks=224 maxFrames=480 channelsMask=3 error=0 fault=0",
+        "KLANG_DEVICE Playback pause resume seek naturalEnd credits=0,1 PASS",
+        "KLANG_DEVICE PASS"
+      ]
+    },
+    "library": {
+      "passed": true,
+      "executable_sha256": "97d9c5fe24b54b88366595698633dde267e42acac47842ee1bec76c57c4cb369",
+      "assertions": [
+        "KLANG_LIBRARY threshold observed at 1.5",
+        "KLANG_LIBRARY live reorder=ACB graphs=1 boundaries=2 gaps=0 counts=3,1,0",
+        "KLANG_LIBRARY PASS"
+      ]
+    },
+    "reopen": {
+      "passed": true,
+      "executable_sha256": "97d9c5fe24b54b88366595698633dde267e42acac47842ee1bec76c57c4cb369",
+      "assertions": [
+        "KLANG_LIBRARY restored order=ACB samePass=true counts=3,1,1",
+        "KLANG_LIBRARY clear persisted",
+        "KLANG_LIBRARY PASS"
+      ]
+    },
+    "controls": {
+      "passed": true,
+      "executable_sha256": "97d9c5fe24b54b88366595698633dde267e42acac47842ee1bec76c57c4cb369",
+      "assertions": [
+        "KLANG_LIBRARY repeat playNext sleepEnd seek shuffle PASS",
+        "KLANG_LIBRARY PASS"
+      ]
+    }
+  },
+  "ios_tsan": {
+    "accepted": {
+      "passed": 72,
+      "failed": 0,
+      "skipped": 0,
+      "runtime_warnings": [],
+      "source_hashes_matched": 194,
+      "tsan": true
+    },
+    "negative-terminal": {
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "runtime_warnings": [],
+      "source_hashes_matched": 194,
+      "tsan": true
+    },
+    "negative-receipt": {
+      "passed": 0,
+      "failed": 1,
+      "skipped": 0,
+      "runtime_warnings": [],
+      "source_hashes_matched": 194,
+      "tsan": true
+    }
+  },
+  "mac_tests": {
+    "passed": 59,
+    "failed": 0,
+    "scope": "portable package tests; iOS-only Lab paths covered separately on physical device"
+  },
+  "default_unsigned_release_build_exit": 0,
+  "source_files": [
+    {
+      "path": "Packages/ClickWheelKit/Package.swift",
+      "sha256": "dc143ac97c1141e3ac4f7f308b40feb625abb076b697b22a19772ba801d28f1e"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/AudioLifecycleOwner.swift",
+      "sha256": "292f9ad98c86184c228824be74e3da8bdc6658416f0a8426b92d87479d996f06"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/ConfirmedFenceRender.swift",
+      "sha256": "a5fdc4cd0de5aa6db9394a0c9d93b372ce5e44bc1d8e541d3fbac27a08e6186d"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/ConfirmedHistoryDelivery.swift",
+      "sha256": "808ae7a0aa0cf4052ded30e36fda7151c8313a4d5580ea14fef8d7ac1d4d0251"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/DecoderRefillCoordinator.swift",
+      "sha256": "60fe2c7ec7c69520c84fb151267d339bfc39c3726e660230cf70012cc1ddbb04"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/DeviceGraph.swift",
+      "sha256": "edd5954645cfb862ecbb81888d3d85d28bc7748eac55b88f66f1c12170777110"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/DeviceLibrary.swift",
+      "sha256": "c088cde2dd386f2be4d3c4789fa704817b4c0793bbe6f97f60cfe1a717c3e062"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/DevicePlaybackSession.swift",
+      "sha256": "51909fe4e8a27514fb66218b74b6fe8f8c4222ffea1221395a0e8b418acb0def"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/PCMStream.swift",
+      "sha256": "9e73f2237b906260dc0acb0fca3881fc9e9cef688d0d8d4441a455b0ed342544"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/PassCheckpoint.swift",
+      "sha256": "efd14a3aafd4c604e31909017bdf5831da40abdc88178a8e37dfa5c0cc6c9e24"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/PassFrameDomain.swift",
+      "sha256": "60b1c9185184a963577cdc73398a26c321fd0ebc287340241cfeee971571d651"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/PassPCMReader.swift",
+      "sha256": "556131b8117b7720b64bd96ba35513562cb8a482b3464fce0c0d7f5536c94cac"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/RealtimeQueueOwner.swift",
+      "sha256": "37c158d8615b6cdcb4755f41cafe83f158d25ef6ff85c08017b278f76abf867c"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/RealtimeTransportOwner.swift",
+      "sha256": "83a18fac641e8f5d6dc1f7f95884050e3e00bc11c6549d0ceb1d5ba4e08a50ba"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Audio/RefillDecoder.swift",
+      "sha256": "fda7451c111bbe4629ff3b9be53d9a5b7db802c70015b60e569b4436a882973e"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/HistoryStore.swift",
+      "sha256": "74830181465539b640562daf0150e6aae25bf1538b6e0f9773f382fa3e24140a"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/MusicLibrary.swift",
+      "sha256": "f8d0bdcd007c67308cbe76858457e722f6035c4b7d813e04416cd04b601c780c"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/Playback.swift",
+      "sha256": "f233193c3e0c30c36a7789066eea3bab68d50d0aa3dfe3dc60f9d63f76cc7436"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/PlaybackSession.swift",
+      "sha256": "c62e32f7beb0d778eaaf9550948728584c0687c3bb08f21dd9850506b15c1e50"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/ClickWheelUI/PrototypeModel.swift",
+      "sha256": "9ef2c85cddecb1ea233a4b59373919247e5e1a370a61506c8809483b19b95048"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/CommandFenceBridge.c",
+      "sha256": "e12beaf6c45d60f98de0b788ecc87a1eb29dece14a7b5f2c2028682447a3f1e3"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/DeviceOutput.c",
+      "sha256": "78351525a01cfbdbd6f873a4388ccc1383442adbc101675e4643abf773a23046"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/RealtimeEngineHost.m",
+      "sha256": "cdffdd81cb7273e5ac8b75ced714c6af190a0bc2a2860547804c10ee10b37a42"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/RealtimeRenderBridge.c",
+      "sha256": "badfb09ad724e49d38b3a0e1a3eab9c0d05e990f684d7fd8b48589a2dd939fbb"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/include/CommandFenceBridge.h",
+      "sha256": "ac3f84ace65332bd30daa947ef3c077225b0b51faecc1e1d02c7fc05ab6918a9"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/include/DeviceOutput.h",
+      "sha256": "33a11bd5e1f323c48596118b94839e5b06cd6958bc8c39f6995d96840f08a16a"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/include/KlangHardware.h",
+      "sha256": "d515be2b8d72c083099f772b6443cf2bb54321f8d5bd672eb135f49fb8366483"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/include/RealtimeEngineHost.h",
+      "sha256": "460165e4990742f4991ae388861e5a0aa00e9d0ba0f8efd1a83da2b000f543cf"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/include/RealtimeRenderBridge.h",
+      "sha256": "62aee42eb6e643acf5bf06bc4f71198da33ecd22304741739a94772499451ac0"
+    },
+    {
+      "path": "Packages/ClickWheelKit/Sources/KlangHardware/include/RenderProbeBridge.h",
+      "sha256": "643a4d38b98d0f55d60635cba0489475e16fd0c610ff58112d45fa7a977ef245"
+    },
+    {
+      "path": "Verification/AudioFoundation/DeviceIntegrationChecks.swift",
+      "sha256": "bbcd4d36ba5e73f563529739213f2a82e5ffecfc1127fd4cfdcfca93f26e7362"
+    },
+    {
+      "path": "Verification/AudioFoundation/DeviceSession.swift",
+      "sha256": "d708443813c613918ab364f0a851c6c6a9284df34ef27547238fc4ea037402e7"
+    },
+    {
+      "path": "Verification/AudioFoundation/run_lab_checks.py",
+      "sha256": "02810f73a1806f0e5af77b7a77c8578b8200dda2e0a5e8356e8d49d92c06ad55"
+    },
+    {
+      "path": "Verification/AudioFoundation/stage_device.py",
+      "sha256": "1247ffbaec184dc2b06a35e7ed390429ef332c49232c2d02b49ee5d5224121bb"
+    }
+  ],
+  "review": "Fresh independent source reviews; no unresolved material findings after fixes.",
+  "limits": [
+    "No microphone audibility measurement or user listening confirmation yet.",
+    "Actual phone-call interruptions, hardware route changes/Bluetooth, extended background and power-loss acceptance remain separate.",
+    "MP3, crossfade and EQ are not accepted by this scoped gate."
+  ]
+}

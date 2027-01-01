@@ -23,6 +23,8 @@ enum History {
         let durationFrames: Int64
         let sampleRate: Double
         var policy = Policy.normal
+        // Optional for legacy checkpoints; new render delivery requires the exact media.
+        var mediaSHA256: String? = nil
     }
 
     struct Progress: Codable, Equatable, Sendable {
@@ -63,7 +65,7 @@ enum History {
     }
 
     enum Kind: String, Codable, Sendable {
-        case started, resumed, paused, seeked, completed, skipped, interrupted, failed, routeReset
+        case started, resumed, paused, seeked, completed, skipped, interrupted, failed, routeReset, checkpoint
     }
 
     struct Event: Codable, Equatable, Sendable {

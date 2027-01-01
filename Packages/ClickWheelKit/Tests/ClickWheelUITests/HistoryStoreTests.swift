@@ -288,6 +288,62 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(summary.gaps.map(\.reason), ["bufferOverflow"])
     }
 
+    func testRecorderReportsOnlyCommittedPositionsAndBoundsRetryWork() async throws {
+        let folder = try temporary(); defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try await create(folder), f = FakeTimeline(at: epoch)
+        let recorder = HistoryRecorder(store: store, capacity: 2, attemptsPerDrain: 3)
+        let batch = f.batch([f.interval(0..<75_000, at: 0)])
+        let failed = try await recorder.submit(batch, at: epoch, fault: .beforeCommit)
+        XCTAssertTrue(failed.accepted); XCTAssertTrue(failed.committed.isEmpty)
+        XCTAssertEqual(failed.writeAttempts, 3)
+        let prior = try await store.progress(f.pass.id)
+        XCTAssertNil(prior)
+        // First attempt commits but loses its reply. Second is an idempotent lookup.
+        let recovered = await recorder.flush(fault: .afterCommit)
+        XCTAssertEqual(recovered.writeAttempts, 2)
+        XCTAssertEqual(recovered.committed.map { $0.batchID }, [batch.id])
+        let saved = try await store.progress(f.pass.id), counter = try await store.counter("song")
+        XCTAssertEqual(saved?.revision, recovered.committed.first?.revision)
+        XCTAssertEqual(saved?.lastFrame, 75_000); XCTAssertEqual(counter.count, 5)
+        let empty = await recorder.flush()
+        XCTAssertEqual(empty.writeAttempts, 0); XCTAssertTrue(empty.committed.isEmpty)
+    }
+
+    func testRecorderOverflowAdmissionIsSeparateFromDurability() async throws {
+        let folder = try temporary(); defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try await create(folder), f = FakeTimeline(at: epoch)
+        let recorder = HistoryRecorder(store: store, capacity: 1, attemptsPerDrain: 1)
+        let first = f.batch([f.interval(0..<1000, at: 0)])
+        let a = try await recorder.submit(first, at: epoch, fault: .afterCommit)
+        XCTAssertTrue(a.accepted); XCTAssertTrue(a.committed.isEmpty)
+        let dropped = try await recorder.submit(f.batch([f.interval(1000..<2000, at: 1000)]), at: epoch)
+        XCTAssertFalse(dropped.accepted)
+        XCTAssertTrue(dropped.committed.contains(where: { $0.batchID == first.id }))
+        let summary = try await store.summary()
+        XCTAssertEqual(summary.totalSeconds, 1)
+        XCTAssertEqual(summary.gaps.map { $0.reason }, ["bufferOverflow"])
+    }
+
+    func testPassFingerprintIsOptionalForOldSnapshotsAndImmutableForNewOnes() async throws {
+        let folder = try temporary(); defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try await create(folder), f = FakeTimeline(at: epoch)
+        let oldData = try JSONEncoder().encode(f.pass)
+        let decoded = try JSONDecoder().decode(History.Pass.self, from: oldData)
+        XCTAssertNil(decoded.mediaSHA256)
+        var pass = f.pass
+        pass.mediaSHA256 = String(repeating: "a", count: 64)
+        let new = FakeTimeline(at: epoch, pass: pass)
+        try await store.write(new.batch([new.interval(0..<1000, at: 0)]))
+        pass.mediaSHA256 = String(repeating: "b", count: 64)
+        let changed = FakeTimeline(at: epoch, pass: pass)
+        await expectFailure(.conflict) { _ = try await store.write(changed.batch()) }
+        var malformed = f.pass
+        malformed.mediaSHA256 = "bad"
+        await expectFailure(.invalid("media fingerprint")) {
+            _ = try await store.write(.init(passes: [malformed]))
+        }
+    }
+
     func testPagedSummaryAndCheckpointWritesAtUsefulVolume() async throws {
         let folder = try temporary(); defer { try? FileManager.default.removeItem(at: folder) }
         let store = try await create(folder), f = FakeTimeline(at: epoch)
@@ -386,5 +442,43 @@ final class HistoryStoreTests: XCTestCase {
         var mixed = b.batch([b.interval(25_000..<30_000, at: 5000), a.interval(25_000..<30_000, at: 20_000)])
         mixed.timelines.append(a.timeline)
         await expectFailure(.invalid("checkpoint timeline boundary")) { _ = try await store.write(mixed) }
+    }
+
+    func testClearSnapshotRemainsEmptyAfterReopenAndLegacyReplay() async throws {
+        let folder = try temporary(); defer { try? FileManager.default.removeItem(at: folder) }
+        let library = UUID(), migration = UUID(), f = FakeTimeline(at: epoch)
+        let url = folder.appending(path: "history.sqlite")
+        let store = try HistoryStore(url: url, libraryID: library, mode: .create)
+        let legacy = [History.Legacy(trackID: "song", count: 2, last: epoch)]
+        try await store.migrateLegacy(legacy, migrationID: migration, coverageStart: epoch)
+        try await store.write(f.batch([f.interval(0..<75_000, at: 0)]))
+        let before = try await store.listeningSnapshot()
+        XCTAssertEqual(before.first?.count, 3)
+        try await store.clearListening()
+        let reopened = try HistoryStore(url: url, libraryID: library)
+        try await reopened.migrateLegacy(legacy, migrationID: migration, coverageStart: epoch)
+        let after = try await reopened.listeningSnapshot(), progress = try await reopened.progress(f.pass.id)
+        XCTAssertTrue(after.isEmpty)
+        XCTAssertNil(progress)
+    }
+
+    func testReimportRequiresCompletedDeletionAndOldBatchCannotResurrectCredit() async throws {
+        let folder = try temporary(); defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try await create(folder, baseline: 0)
+        let id = String(repeating: "d", count: 64), first = FakeTimeline(at: epoch, name: String(repeating: "d", count: 64))
+        let oldBatch = first.batch([first.interval(0..<75_000, at: 0)])
+        try await store.write(oldBatch)
+        var intent = try await store.beginDeletion(trackID: id)
+        await expectFailure(.deletedTrack) { try await store.readmitCompletedDeletion(id) }
+        for stage: MediaDeletionIntent.Stage in [.fenced, .staged, .historyDeleted, .settingsRemoved, .filesRemoved, .complete] {
+            intent = try await store.advanceDeletion(intent, to: stage)
+        }
+        try await store.readmitCompletedDeletion(id)
+        let next = FakeTimeline(at: epoch.addingTimeInterval(100), name: id)
+        try await store.write(next.batch([next.interval(0..<75_000, at: 0)]))
+        try await store.write(oldBatch)
+        let count = try await store.counter(id), oldProgress = try await store.progress(first.pass.id)
+        XCTAssertEqual(count.count, 1)
+        XCTAssertNil(oldProgress)
     }
 }

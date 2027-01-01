@@ -82,7 +82,7 @@ enum CollectionFilter: Equatable, Codable {
     }
 }
 
-struct PlayQueue: Codable {
+struct PlayQueue: Codable, Equatable {
     var source = CollectionFilter.all
     var order: [String] = []
     private var inserted = Set<String>()

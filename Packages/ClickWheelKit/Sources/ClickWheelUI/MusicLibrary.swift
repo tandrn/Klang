@@ -8,6 +8,9 @@ import UniformTypeIdentifiers
 actor MusicLibrary {
     let root: URL
     private let files = FileManager.default
+    private var admission: (@Sendable (String) async throws -> Void)?
+
+    func setAdmission(_ admission: @escaping @Sendable (String) async throws -> Void) { self.admission = admission }
 
     init(root: URL = URL.applicationSupportDirectory.appending(path: "Music")) {
         self.root = root
@@ -50,6 +53,8 @@ actor MusicLibrary {
             }
             return (id, nil)
         }
+        // The Lab lifecycle must admit a new content generation before publication.
+        try await admission?(id)
 
         let decoder = try AVAudioPlayer(contentsOf: audio)
         let duration = decoder.duration

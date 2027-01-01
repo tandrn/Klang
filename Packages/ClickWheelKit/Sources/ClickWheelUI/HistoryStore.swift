@@ -5,7 +5,7 @@ import CryptoKit
 /// Creation is explicit: an absent/damaged existing store cannot silently re-import legacy.
 actor HistoryStore {
     enum OpenMode { case create, existing }
-    enum CommitFault { case none, beforeCommit, afterCommit }
+    enum CommitFault: Sendable { case none, beforeCommit, afterCommit }
     private let db: HistoryDatabase
 
     init(url: URL, libraryID: UUID, mode: OpenMode = .existing, maximumPages: Int? = nil) throws {
@@ -19,12 +19,20 @@ actor HistoryStore {
             try db.executeScript(Self.schema)
             try db.query("INSERT INTO meta VALUES(1, ?, NULL, NULL, 0, NULL)", [.text(libraryID.uuidString)])
         } else {
-            guard version == 1 else { throw History.Failure.schema(Int(version)) }
+            guard version == 1 || version == 2 else { throw History.Failure.schema(Int(version)) }
             guard try db.query("PRAGMA quick_check").first?.first?.text == "ok" else {
                 throw History.Failure.invalid("corrupt store")
             }
             guard try db.query("SELECT library FROM meta WHERE id=1").first?.first?.text == libraryID.uuidString else {
                 throw History.Failure.wrongLibrary
+            }
+            if version == 1 {
+                try db.executeScript("""
+                    BEGIN IMMEDIATE;
+                    \(Self.deletionTable);
+                    PRAGMA user_version=2;
+                    COMMIT;
+                    """)
             }
         }
         // DELETE journaling bounds sidecar disk use; FULL sync keeps checkpoint semantics.
@@ -74,6 +82,11 @@ actor HistoryStore {
             for pass in batch.passes {
                 guard !pass.track.id.isEmpty, pass.durationFrames > 0, pass.sampleRate.isFinite,
                       pass.sampleRate >= 1, pass.sampleRate <= 1_536_000 else { throw History.Failure.invalid("pass") }
+                if let hash = pass.mediaSHA256 {
+                    guard hash.utf8.count == 64, hash.utf8.allSatisfy({
+                        (48...57).contains($0) || (97...102).contains($0)
+                    }) else { throw History.Failure.invalid("media fingerprint") }
+                }
                 guard try db.query("SELECT id FROM deleted WHERE id=?", [.text(pass.track.id)]).isEmpty else {
                     throw History.Failure.deletedTrack
                 }
@@ -139,6 +152,38 @@ actor HistoryStore {
 
     func revision() throws -> Int64 { try db.query("SELECT revision FROM meta WHERE id=1")[0][0].integer }
 
+    // A single snapshot for launch, including the immutable imported baseline.
+    func listeningSnapshot() throws -> [History.Legacy] {
+        let rows = try db.query("""
+            SELECT track, sum(n), max(stamp) FROM (
+                SELECT track, count AS n, last AS stamp FROM baseline
+                UNION ALL
+                SELECT p.track, count(*), max(q.at)
+                FROM qualifications q JOIN passes p ON p.id=q.pass GROUP BY p.track
+            ) GROUP BY track HAVING sum(n)>0
+            """)
+        return rows.map { History.Legacy(trackID: $0[0].text, count: $0[1].integer,
+                                         last: Date(timeIntervalSince1970: $0[2].real)) }
+    }
+
+    // Only after the writer is stopped. Preserve the migration marker so that
+    // old JSON cannot restore cleared counters on the next launch.
+    func clearListening(trackID: String? = nil) throws {
+        try transaction(fault: .none) {
+            if let trackID {
+                try db.query("DELETE FROM baseline WHERE track=?", [.text(trackID)])
+                try db.query("DELETE FROM passes WHERE track=?", [.text(trackID)])
+            } else {
+                for table in ["baseline", "passes", "anchors", "timelines", "gaps", "batches"] {
+                    try db.query("DELETE FROM " + table)
+                }
+                try db.query("UPDATE meta SET activeTimeline=NULL, coverage=? WHERE id=1",
+                             [.real(Date().timeIntervalSince1970)])
+            }
+            try db.query("UPDATE meta SET revision=revision+1 WHERE id=1")
+        }
+    }
+
     func counter(_ trackID: String) throws -> History.Counter {
         var result = History.Counter()
         if let row = try db.query("SELECT count, last FROM baseline WHERE track=?", [.text(trackID)]).first {
@@ -164,6 +209,77 @@ actor HistoryStore {
             try db.query("DELETE FROM passes WHERE track=?", [.text(trackID)])
             try db.query("UPDATE meta SET revision=revision+1 WHERE id=1")
         }
+    }
+
+    func deletion(_ trackID: String) throws -> MediaDeletionIntent? {
+        guard let row = try db.query("SELECT operation, stage, data FROM media_deletions WHERE track=?", [.text(trackID)]).first else { return nil }
+        let intent = try db.decode(MediaDeletionIntent.self, row[2])
+        try MediaDeletionIntent.validate(trackID: intent.trackID)
+        guard intent.trackID == trackID, intent.id.uuidString == row[0].text,
+              intent.stage.rawValue == row[1].integer, intent.revision > 0 else {
+            throw History.Failure.invalid("deletion intent")
+        }
+        return intent
+    }
+
+    /// At most 32 unfinished operations per library; recovery never loads an
+    /// unbounded backlog. Completed rows also guard against late re-admission.
+    func pendingDeletions() throws -> [MediaDeletionIntent] {
+        let ids = try db.query("SELECT track FROM media_deletions WHERE stage<>? ORDER BY track LIMIT 33",
+                              [.integer(Int64(MediaDeletionIntent.Stage.complete.rawValue))])
+        guard ids.count <= 32 else { throw History.Failure.invalid("deletion capacity") }
+        return try ids.map {
+            guard let intent = try deletion($0[0].text) else { throw History.Failure.conflict }
+            return intent
+        }
+    }
+
+    /// Explicit re-import only, after the application has joined every old writer
+    /// and resolved its terminal history. An unfinished deletion is never reset.
+    func readmitCompletedDeletion(_ trackID: String) throws {
+        guard let intent = try deletion(trackID) else { return }
+        guard intent.stage == .complete else { throw History.Failure.deletedTrack }
+        try transaction(fault: .none) {
+            try db.query("DELETE FROM media_deletions WHERE track=?", [.text(trackID)])
+            try db.query("DELETE FROM deleted WHERE id=?", [.text(trackID)])
+            try db.query("UPDATE meta SET revision=revision+1 WHERE id=1")
+        }
+    }
+
+    func beginDeletion(trackID: String, fault: CommitFault = .none) throws -> MediaDeletionIntent {
+        try MediaDeletionIntent.validate(trackID: trackID)
+        guard try migrated() else { throw History.Failure.notMigrated }
+        if let existing = try deletion(trackID) { return existing }
+        guard try pendingDeletions().count < 32 else { throw History.Failure.invalid("deletion capacity") }
+        var intent = MediaDeletionIntent(id: UUID(), trackID: trackID)
+        try transaction(fault: fault) {
+            intent.revision = try revision() + 1
+            try db.query("INSERT INTO media_deletions VALUES(?, ?, ?, ?)", [
+                .text(trackID), .text(intent.id.uuidString), .integer(0), try db.encode(intent)])
+            try db.query("UPDATE meta SET revision=? WHERE id=1", [.integer(intent.revision)])
+        }
+        return intent
+    }
+
+    /// Monotonic CAS. History purge and the durable stage advance commit together.
+    /// Repeating a committed transition returns its existing revision unchanged.
+    func advanceDeletion(_ previous: MediaDeletionIntent, to stage: MediaDeletionIntent.Stage,
+                         fault: CommitFault = .none) throws -> MediaDeletionIntent {
+        guard var intent = try deletion(previous.trackID), intent.id == previous.id else { throw History.Failure.conflict }
+        if intent.stage == stage { return intent }
+        guard intent == previous, stage.rawValue == previous.stage.rawValue + 1 else { throw History.Failure.conflict }
+        try transaction(fault: fault) {
+            if stage == .historyDeleted {
+                try db.query("INSERT OR IGNORE INTO deleted VALUES(?)", [.text(intent.trackID)])
+                try db.query("DELETE FROM baseline WHERE track=?", [.text(intent.trackID)])
+                try db.query("DELETE FROM passes WHERE track=?", [.text(intent.trackID)])
+            }
+            intent.stage = stage; intent.revision = try revision() + 1
+            try db.query("UPDATE media_deletions SET stage=?, data=? WHERE track=?", [
+                .integer(Int64(stage.rawValue)), try db.encode(intent), .text(intent.trackID)])
+            try db.query("UPDATE meta SET revision=? WHERE id=1", [.integer(intent.revision)])
+        }
+        return intent
     }
 
     /// Calendar/timezone defines the caller's DateInterval (e.g. Calendar.dateInterval).
@@ -353,6 +469,8 @@ actor HistoryStore {
         if fault == .afterCommit { throw History.Failure.injected }
     }
 
+    private static let deletionTable = "CREATE TABLE media_deletions(track TEXT PRIMARY KEY, operation TEXT NOT NULL UNIQUE, stage INTEGER NOT NULL CHECK(stage BETWEEN 0 AND 6), data BLOB NOT NULL)"
+
     private static let schema = """
         BEGIN IMMEDIATE;
         CREATE TABLE meta(id INTEGER PRIMARY KEY CHECK(id=1), library TEXT NOT NULL, migration TEXT, coverage REAL, revision INTEGER NOT NULL, activeTimeline TEXT);
@@ -370,7 +488,8 @@ actor HistoryStore {
         CREATE TABLE qualifications(pass TEXT PRIMARY KEY REFERENCES passes(id) ON DELETE CASCADE, at REAL NOT NULL);
         CREATE TABLE batches(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, fingerprint BLOB NOT NULL);
         CREATE TABLE gaps(id TEXT PRIMARY KEY, data BLOB NOT NULL);
-        PRAGMA user_version=1;
+        \(deletionTable);
+        PRAGMA user_version=2;
         COMMIT;
         """
 }

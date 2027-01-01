@@ -82,10 +82,12 @@ Provider counter/остаток100turns неизвестны; новые сес�
 
 Этот offline milestone завершён; [итоговый checkpoint](../evidence/engine-adapter/checkpoint.json)
 и [snapshot85файлов](../evidence/current-working-tree.json) сохраняют исходники и evidence.
-Следующий этап: постоянный pass frame domain, точная длительность/seek/restore mapping,
-cancellation/command generation fence
-на boundary; после этого реальная доставка HistoryRecorder/SQLite/cadence и staged media
-removal с fault injection. Контракт этих решений описан в ENGINE-ADAPTER.md, реализации нет.
+Постоянный pass frame domain, точная длительность и seek/restore mapping впоследствии
+реализованы и проверены в [отдельном offline этапе](frame-mapping.md). Его текущая версия
+предшествует production integration, использует eager preflight/replay и прошла review.
+[Cancellation/command generation fence](command-fence.md) впоследствии также завершён
+offline с final independent review. Далее реальная доставка HistoryRecorder/SQLite/cadence
+и staged media removal с fault injection; production/realtime integration остаётся gate.
 Realtime postrender/latency, shared timeline/decks, background/routes/interruptions и физический
 iPhone остаются gates. Production Playback активировать после них; crossfade/EQ отдельно.
 
